@@ -93,10 +93,11 @@ interface AppContextType {
   // Product Creation
   createProduct: (productData: Omit<Product, 'id' | 'createdAt' | 'sellerId' | 'sellerName' | 'sellerRating' | 'sellerTrustScore' | 'sellerCollateral'>) => { success: boolean; message: string };
   
-  // Financier Actions
-  requestFiatDeposit: (financierId: string, amountTRY: number, bankName: string) => { success: boolean; message: string; depositId?: string };
-  uploadDepositReceipt: (depositId: string, fileName: string, note?: string) => { success: boolean; message: string };
-  financierApproveDeposit: (depositId: string) => { success: boolean; message: string };
+  // Financier Actions (Live Just-in-Time IBAN via Telegram Bot & Web)
+  requestFiatDeposit: (financierId: string, amountTRY: number, bankName: string) => Promise<{ success: boolean; message: string; depositId?: string }>;
+  provideDepositIban: (depositId: string, iban: string, ibanOwner: string) => Promise<{ success: boolean; message: string }>;
+  uploadDepositReceipt: (depositId: string, fileName: string, note?: string) => Promise<{ success: boolean; message: string }>;
+  financierApproveDeposit: (depositId: string) => Promise<{ success: boolean; message: string }>;
   
   // Collateral Actions
   depositCollateral: (amountUSDT: number) => { success: boolean; message: string };
@@ -1224,180 +1225,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true, message: 'Ürün/Zula başarıyla yayına alındı.' };
   };
 
-  // REQUEST FIAT TO CRYPTO DEPOSIT VIA FINANCIER
-  const requestFiatDeposit = (financierId: string, amountTRY: number, bankName: string) => {
-    const financier = financiers.find(f => f.financierId === financierId);
-    if (!financier) return { success: false, message: 'Finansçı bulunamadı.' };
-
-    const rate = financier.exchangeRateTRYPerUSDT;
-    const grossUSDT = amountTRY / rate;
-    const feeUSDT = (grossUSDT * financier.commissionRatePercent) / 100;
-    const netUSDT = Number((grossUSDT - feeUSDT).toFixed(2));
-    const feeAmountTRY = Number(((amountTRY * financier.commissionRatePercent) / 100).toFixed(2));
-
-    // Check Financier Available Collateral Capacity
-    if (netUSDT > financier.availableCapacityUSDT) {
+  // REQUEST JUST-IN-TIME IBAN DEPOSIT VIA FINANCIER (NO STATIC IBAN)
+  const requestFiatDeposit = async (financierId: string, amountTRY: number, bankName: string) => {
+    if (!authToken || !authUser) {
+      openAuthModal('login');
+      return { success: false, message: 'IBAN talebi açmak için lütfen giriş yapın.' };
+    }
+    try {
+      const resp = await fetch('/api/deposits', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ financierId, amountTRY, bankName }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        return { success: false, message: data.error || 'Talep oluşturulamadı.' };
+      }
+      await refreshServerData(authToken);
       return {
-        success: false,
-        message: `Finansçının güvence kapasitesi bu işlem için yetersiz. Maksimum açık işlem kapasitesi: ${financier.availableCapacityUSDT.toFixed(2)} USDT.`
+        success: true,
+        message: data.financierTelegramLinked
+          ? 'Talep açıldı! Finansçıya Telegram üzerinden anlık bildirim gönderildi, IBAN bekleniyor.'
+          : 'Talep açıldı! Finansçı web panelinden IBAN paylaştığında burada anında görünecektir.',
+        depositId: data.deposit?.id,
       };
+    } catch {
+      return { success: false, message: 'Sunucuya bağlanılamadı.' };
     }
-
-    const newDeposit: FiatDepositRequest = {
-      id: 'dep-' + Math.floor(100 + Math.random() * 900),
-      buyerId: currentUser.id,
-      buyerName: currentUser.username,
-      financierId: financier.financierId,
-      financierName: financier.financierName,
-      amountTRY,
-      amountUSDT: netUSDT,
-      commissionRate: financier.commissionRatePercent,
-      feeAmountTRY,
-      bankName,
-      iban: 'TR' + Math.floor(100000000000000000000000 + Math.random() * 900000000000000000000000),
-      ibanOwner: `${financier.financierName} (Yetkili Emanet Masası)`,
-      referenceCode: 'NK-' + Math.floor(1000 + Math.random() * 9000),
-      status: 'pending_payment',
-      createdAt: new Date().toISOString(),
-    };
-
-    // Increase Financier Active Exposure
-    setFinanciers(prev => prev.map(f => {
-      if (f.financierId === financierId) {
-        const nextExp = f.activeExposureUSDT + netUSDT;
-        return {
-          ...f,
-          activeExposureUSDT: Number(nextExp.toFixed(2)),
-          availableCapacityUSDT: Math.max(0, Number((f.collateralUSDT - nextExp).toFixed(2))),
-        };
-      }
-      return f;
-    }));
-
-    setDeposits(prev => [newDeposit, ...prev]);
-
-    logAudit(
-      'IBAN Yükleme Talebi Açıldı',
-      currentUser.username,
-      `${newDeposit.id} nolu talep ile ${amountTRY} TRY -> ${netUSDT} USDT için ${financier.financierName} teminatından bloke kondu.`,
-      'financier'
-    );
-
-    return { 
-      success: true, 
-      message: `Yükleme talebi oluşturuldu. Lütfen verilen IBAN ve Referans Koduna FAST ile transfer yapıp dekont yükleyin.`,
-      depositId: newDeposit.id,
-    };
   };
 
-  const uploadDepositReceipt = (depositId: string, fileName: string, note?: string) => {
-    setDeposits(prev => prev.map(d => {
-      if (d.id === depositId) {
-        return {
-          ...d,
-          status: 'receipt_uploaded',
-          receiptFileName: fileName,
-          receiptNote: note,
-        };
+  // FINANCIER PROVIDES ONE-TIME ENCRYPTED IBAN (WEB CHANNEL)
+  const provideDepositIban = async (depositId: string, iban: string, ibanOwner: string) => {
+    if (!authToken) {
+      openAuthModal('login');
+      return { success: false, message: 'Lütfen giriş yapın.' };
+    }
+    try {
+      const resp = await fetch(`/api/deposits/${encodeURIComponent(depositId)}/provide-iban`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ iban, ibanOwner }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        return { success: false, message: data.message || data.error || 'IBAN gönderilemedi.' };
       }
-      return d;
-    }));
-
-    logAudit(
-      'Dekont Yüklendi',
-      currentUser.username,
-      `${depositId} nolu havale için dekont yüklendi. Finansçı onayına sunuldu.`,
-      'financier'
-    );
-
-    return { success: true, message: 'Dekont yüklendi! Finansçı kontrol edip kriptoyu bakiyenize aktaracaktır.' };
+      await refreshServerData(authToken);
+      return { success: true, message: data.message || 'IBAN müşteriye iletildi.' };
+    } catch {
+      return { success: false, message: 'Sunucuya bağlanılamadı.' };
+    }
   };
 
-  const financierApproveDeposit = (depositId: string) => {
-    const deposit = deposits.find(d => d.id === depositId);
-    if (!deposit) return { success: false, message: 'Talep bulunamadı.' };
-
-    // Credit buyer balance
-    setUsers(prev => prev.map(u => {
-      if (u.id === deposit.buyerId) {
-        return { ...u, balanceUSDT: Number((u.balanceUSDT + deposit.amountUSDT).toFixed(2)) };
-      }
-      return u;
-    }));
-
-    // Release financier exposure and reward financier fee
-    setFinanciers(prev => prev.map(f => {
-      if (f.financierId === deposit.financierId) {
-        const nextExp = Math.max(0, f.activeExposureUSDT - deposit.amountUSDT);
-        return {
-          ...f,
-          activeExposureUSDT: Number(nextExp.toFixed(2)),
-          availableCapacityUSDT: Number((f.collateralUSDT - nextExp).toFixed(2)),
-        };
-      }
-      return f;
-    }));
-
-    setDeposits(prev => prev.map(d => {
-      if (d.id === depositId) {
-        return { ...d, status: 'verified_credited' };
-      }
-      return d;
-    }));
-
-    // Record On-Chain Crypto Transaction
-    const randomHex = Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-    const depositTx: CryptoTransaction = {
-      id: 'ctx-' + Date.now(),
-      txHash: '0x' + randomHex,
-      network: 'BEP-20',
-      type: 'deposit',
-      fromAddress: '0xFinancier_Pool_' + deposit.financierId.slice(-4),
-      toAddress: '0xBuyer_Vault_' + deposit.buyerId.slice(-4),
-      amountUSDT: deposit.amountUSDT,
-      feeUSDT: 0.2,
-      confirmations: 15,
-      requiredConfirmations: 15,
-      status: 'confirmed',
-      timestamp: new Date().toISOString(),
-      blockNumber: Math.floor(48938000 + Math.random() * 5000),
-      relatedDepositId: deposit.id,
-      note: `FAST / Havale karşılığı (${deposit.amountTRY.toLocaleString()} TRY) bakiye yüklemesi tamamlandı`,
-    };
-    setCryptoTransactions(prev => [depositTx, ...prev]);
-
-    // Send confirmation to deposit conversation if exists
-    const conv = conversations.find(c => c.referenceId === deposit.id);
-    if (conv) {
-      const doneMsg: ChatMessageItem = {
-        id: 'msg-' + Date.now(),
-        conversationId: conv.id,
-        senderId: deposit.financierId,
-        senderName: deposit.financierName,
-        senderRole: 'financier',
-        text: `💰 HAVALE TEYİT EDİLDİ: ${deposit.amountTRY.toLocaleString()} TRY banka hesabımıza ulaştı. ${deposit.amountUSDT} USDT anında cüzdanınıza aktarıldı. İyi alışverişler!`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        isSystemEvent: true,
-        systemEventType: 'payment_confirmed',
-        isEncrypted: true,
-      };
-      setMessages(prev => [...prev, doneMsg]);
-      setConversations(prev => prev.map(c => c.id === conv.id ? { ...c, escrowStatus: 'verified_credited' } : c));
+  const uploadDepositReceipt = async (depositId: string, fileName: string, note?: string) => {
+    if (!authToken) {
+      openAuthModal('login');
+      return { success: false, message: 'Lütfen giriş yapın.' };
     }
+    try {
+      const resp = await fetch(`/api/deposits/${encodeURIComponent(depositId)}/upload-receipt`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ fileName, note }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        return { success: false, message: data.error || 'Dekont gönderilemedi.' };
+      }
+      await refreshServerData(authToken);
+      return { success: true, message: 'Dekont iletildi! Finansçıya Telegram üzerinden onay bildirimi gitti.' };
+    } catch {
+      return { success: false, message: 'Sunucuya bağlanılamadı.' };
+    }
+  };
 
-    sendTelegramPush(
-      deposit.buyerId,
-      `🔔 [BLACKNET BOT]: 💰 BAKİYE YÜKLENDİ! Finansçı FAST işleminizi onayladı. ${deposit.amountUSDT} USDT hesabınıza aktarıldı.`
-    );
-
-    logAudit(
-      'IBAN Havalesi Onaylandı & USDT Yüklendi',
-      deposit.financierName,
-      `${deposit.id} nolu talep için ${deposit.amountTRY} TRY teyit edildi. ${deposit.amountUSDT} USDT alıcı (${deposit.buyerName}) cüzdanına tanımlandı.`,
-      'financier'
-    );
-
-    return { success: true, message: `Banka havalesi onaylandı ve ${deposit.amountUSDT} USDT alıcının hesabına aktarıldı!` };
+  const financierApproveDeposit = async (depositId: string) => {
+    if (!authToken) {
+      openAuthModal('login');
+      return { success: false, message: 'Lütfen giriş yapın.' };
+    }
+    try {
+      const resp = await fetch(`/api/deposits/${encodeURIComponent(depositId)}/approve`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        return { success: false, message: data.message || data.error || 'Onay işlemi başarısız.' };
+      }
+      await refreshServerData(authToken);
+      return { success: true, message: data.message || 'Ödeme onaylandı ve USDT aktarıldı.' };
+    } catch {
+      return { success: false, message: 'Sunucuya bağlanılamadı.' };
+    }
   };
 
   // COLLATERAL (TEMİNAT / GÜVENCE BEDELİ)
@@ -1559,6 +1488,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adminResolveDispute,
         createProduct,
         requestFiatDeposit,
+        provideDepositIban,
         uploadDepositReceipt,
         financierApproveDeposit,
         depositCollateral,

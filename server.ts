@@ -187,7 +187,9 @@ interface DbDeposit {
   feeAmountTRY: number;
   bankName: string;
   referenceCode: string;
-  status: 'pending_payment' | 'receipt_uploaded' | 'verified_credited' | 'disputed' | 'cancelled';
+  status: 'awaiting_iban' | 'pending_payment' | 'receipt_uploaded' | 'verified_credited' | 'disputed' | 'cancelled';
+  encryptedIban?: EncryptedPayload;
+  ibanProvidedAt?: string;
   createdAt: string;
   receiptNote?: string;
   receiptFileName?: string;
@@ -740,16 +742,187 @@ async function handleTelegramBotCommand(chatId: string, rawText: string, fromUse
     return;
   }
 
+  // Fast IBAN reply state: financier clicked "IBAN Gönder" button in Telegram
+  if (cmd === 'cmd:sendiban' || cmd.startsWith('cmd:sendiban:')) {
+    const depId = text.split(':')[2] || '';
+    if (!linkedUser) {
+      await sendTelegramMessage(chatId, '🔒 Önce web panelinden Telegram hesabınızı bağlayın.', kb);
+      return;
+    }
+    const dep = db.deposits.find((d) => d.id === depId);
+    if (!dep || (linkedUser.role !== 'admin' && dep.financierId !== linkedUser.id)) {
+      await sendTelegramMessage(chatId, '⚠️ Bu talep bulunamadı veya size ait değil.', kb);
+      return;
+    }
+    if (dep.status !== 'awaiting_iban') {
+      await sendTelegramMessage(chatId, `ℹ️ #${escapeTgHtml(dep.id)} talebi artık IBAN beklemiyor (durum: <code>${escapeTgHtml(dep.status)}</code>).`, kb);
+      return;
+    }
+    pendingIbanPrompts.set(chatId, { depositId: dep.id, expiresAt: Date.now() + 10 * 60_000 });
+    await sendTelegramMessage(
+      chatId,
+      `🏦 <b>#${escapeTgHtml(dep.id)}</b> (${dep.amountTRY} TRY) için şimdi tek mesajda IBAN ve alıcı adını gönder:\n\n<code>TR000000000000000000000000 | Ad Soyad</code>\n\n<i>(İptal için /menu yazabilirsin.)</i>`
+    );
+    return;
+  }
+
+  if (cmd.startsWith('cmd:approvedep:')) {
+    const depId = text.split(':')[2] || '';
+    if (!linkedUser) {
+      await sendTelegramMessage(chatId, '🔒 Önce web panelinden Telegram hesabınızı bağlayın.', kb);
+      return;
+    }
+    const dep = db.deposits.find((d) => d.id === depId);
+    if (!dep || (linkedUser.role !== 'admin' && dep.financierId !== linkedUser.id)) {
+      await sendTelegramMessage(chatId, '⚠️ Bu talep bulunamadı veya onay yetkiniz yok.', kb);
+      return;
+    }
+    const approved = await approveDepositCore(dep, linkedUser);
+    await sendTelegramMessage(chatId, approved.ok ? `✅ ${escapeTgHtml(approved.message)}` : `⚠️ ${escapeTgHtml(approved.message)}`, kb);
+    return;
+  }
+
+  // Handle direct /iban <depId> <TR...> | <Owner> OR follow-up reply to pending IBAN prompt
+  if (cmd === '/iban' || pendingIbanPrompts.has(chatId)) {
+    const prompt = pendingIbanPrompts.get(chatId);
+    let targetDepId = '';
+    let payloadStr = text;
+    if (cmd === '/iban') {
+      const rest = text.slice(5).trim();
+      const firstSpace = rest.indexOf(' ');
+      if (firstSpace > 0) {
+        targetDepId = rest.slice(0, firstSpace).trim();
+        payloadStr = rest.slice(firstSpace + 1).trim();
+      }
+    } else if (prompt && prompt.expiresAt > Date.now() && !text.startsWith('/')) {
+      targetDepId = prompt.depositId;
+    }
+    if (targetDepId && linkedUser) {
+      const dep = db.deposits.find((d) => d.id === targetDepId);
+      if (dep && (linkedUser.role === 'admin' || dep.financierId === linkedUser.id)) {
+        const parsed = parseIbanReply(payloadStr);
+        if (!parsed) {
+          await sendTelegramMessage(
+            chatId,
+            `⚠️ IBAN biçimi geçersiz. Lütfen şu şekilde gönder:\n<code>TR000000000000000000000000 | Ad Soyad</code>`
+          );
+          return;
+        }
+        pendingIbanPrompts.delete(chatId);
+        const res = await provideIbanCore(dep, linkedUser, parsed.iban, parsed.ibanOwner);
+        await sendTelegramMessage(chatId, res.ok ? `✅ ${escapeTgHtml(res.message)}` : `⚠️ ${escapeTgHtml(res.message)}`, kb);
+        return;
+      }
+    }
+  }
+
   if (cmd === '/yardim' || cmd === '/help' || cmd === 'cmd:help') {
     await sendTelegramMessage(
       chatId,
-      `ℹ️ <b>Komutlar</b>\n/menu — Ana menü\n/market — Aktif ilanları listele\n/siparisler — Siparişlerini gör\n/cuzdan — Bakiye ve teminat\n/finans — Aktif finansçılar`,
+      `ℹ️ <b>Komutlar</b>\n/menu — Ana menü\n/market — Aktif ilanları listele\n/siparisler — Siparişlerini gör\n/cuzdan — Bakiye ve teminat\n/finans — Aktif finansçılar\n/iban TALEP_ID TR... | Ad Soyad — Hızlı IBAN gönder`,
       kb
     );
     return;
   }
 
   await sendTelegramMessage(chatId, `Komutu anlayamadım. Ana menü için /menu veya aşağıdaki butonları kullanabilirsin.`, kb);
+}
+
+const pendingIbanPrompts = new Map<string, { depositId: string; expiresAt: number }>();
+
+function parseIbanReply(raw: string): { iban: string; ibanOwner: string } | null {
+  const parts = raw.split('|');
+  const ibanPart = (parts[0] || '').replace(/\s+/g, '').toUpperCase();
+  const ownerPart = (parts.slice(1).join(' ') || '').trim();
+  if (!/^TR\d{24}$/.test(ibanPart)) return null;
+  if (ownerPart.length < 3) return null;
+  const formatted = ibanPart.replace(/(.{4})/g, '$1 ').trim();
+  return { iban: formatted, ibanOwner: ownerPart.slice(0, 80) };
+}
+
+function sanitizeDeposit(d: DbDeposit, revealIban: boolean) {
+  const { encryptedIban, ...rest } = d;
+  if (revealIban && encryptedIban) {
+    const dec = decryptJson<{ iban: string; ibanOwner: string }>(encryptedIban);
+    if (dec) {
+      return { ...rest, iban: dec.iban, ibanOwner: dec.ibanOwner };
+    }
+  }
+  return rest;
+}
+
+async function provideIbanCore(
+  dep: DbDeposit,
+  actor: DbUser,
+  rawIban: string,
+  rawOwner: string
+): Promise<{ ok: boolean; message: string; deposit?: ReturnType<typeof sanitizeDeposit> }> {
+  if (dep.status !== 'awaiting_iban') {
+    return { ok: false, message: 'Bu talep artık IBAN beklemiyor.' };
+  }
+  const normalizedIban = rawIban.replace(/\s+/g, '').toUpperCase();
+  const owner = rawOwner.trim();
+  if (!/^TR\d{24}$/.test(normalizedIban)) {
+    return { ok: false, message: 'Geçerli bir TR IBAN girin (TR + 24 rakam).' };
+  }
+  if (owner.length < 3) {
+    return { ok: false, message: 'Hesap sahibi adını girin.' };
+  }
+  const formattedIban = normalizedIban.replace(/(.{4})/g, '$1 ').trim();
+  dep.encryptedIban = encryptJson({ iban: formattedIban, ibanOwner: owner.slice(0, 80) });
+  dep.ibanProvidedAt = new Date().toISOString();
+  dep.status = 'pending_payment';
+  logAudit('Hızlı IBAN İletildi', actor.username, `#${dep.id} talebi için şifreli IBAN paylaşıldı.`, 'fiat');
+  saveDb(db);
+
+  const buyer = db.users.find((u) => u.id === dep.buyerId);
+  if (buyer?.telegramChatId) {
+    const baseUrl = APP_URL.startsWith('https://') ? APP_URL.replace(/\/+$/, '') : `https://${db.settings.domain}`;
+    await sendTelegramMessage(
+      buyer.telegramChatId,
+      `🏦 <b>IBAN Hazır! (#${escapeTgHtml(dep.id)})</b>\n\nFinansçı: <b>${escapeTgHtml(dep.financierName)}</b>\nTutar: <b>${dep.amountTRY} TRY</b> (➔ ${dep.amountUSDT} USDT)\nAlıcı Adı: <b>${escapeTgHtml(owner.slice(0, 80))}</b>\nIBAN: <code>${escapeTgHtml(formattedIban)}</code>\nAçıklama Kodu (Zorunlu): <code>${escapeTgHtml(dep.referenceCode)}</code>\n\nÖdemeyi yaptıktan sonra web panelinden dekontu gönderin.`,
+      { inline_keyboard: [[{ text: '🌐 Dekont Gönder', url: baseUrl }]] }
+    );
+  }
+  return {
+    ok: true,
+    message: `IBAN müşteriye şifreli olarak iletildi (#${dep.id}).`,
+    deposit: sanitizeDeposit(dep, true),
+  };
+}
+
+async function approveDepositCore(
+  dep: DbDeposit,
+  actor: DbUser
+): Promise<{ ok: boolean; message: string; deposit?: ReturnType<typeof sanitizeDeposit> }> {
+  if (dep.status === 'verified_credited') {
+    return { ok: false, message: 'Bu talep zaten onaylanmış.' };
+  }
+  if (dep.status !== 'receipt_uploaded' && dep.status !== 'pending_payment') {
+    return { ok: false, message: 'Bu talep onaylanmaya hazır değil.' };
+  }
+  const buyer = db.users.find((u) => u.id === dep.buyerId);
+  const financier = db.users.find((u) => u.id === dep.financierId);
+  if (!buyer || !financier) {
+    return { ok: false, message: 'Alıcı veya finansçı kaydı bulunamadı.' };
+  }
+  buyer.balanceUSDT = Number((buyer.balanceUSDT + dep.amountUSDT).toFixed(2));
+  financier.activeExposureUSDT = Math.max(0, Number((financier.activeExposureUSDT - dep.amountUSDT).toFixed(2)));
+  dep.status = 'verified_credited';
+  logAudit('IBAN Ödemesi Onaylandı', actor.username, `#${dep.id}: ${dep.amountUSDT} USDT ${buyer.username} cüzdanına aktarıldı.`, 'fiat');
+  saveDb(db);
+
+  if (buyer.telegramChatId) {
+    await sendTelegramMessage(
+      buyer.telegramChatId,
+      `✅ <b>Havale Onaylandı (#${escapeTgHtml(dep.id)})</b>\n\n<b>${dep.amountUSDT} USDT</b> cüzdanınıza aktarıldı.\nGüncel Bakiye: <b>${buyer.balanceUSDT.toFixed(2)} USDT</b>`
+    );
+  }
+  return {
+    ok: true,
+    message: `${dep.amountUSDT} USDT ${buyer.username} hesabına aktarıldı.`,
+    deposit: sanitizeDeposit(dep, true),
+  };
 }
 
 async function autoConfigureTelegramBot(trigger: string): Promise<{ ok: boolean; webhookUrl?: string; error?: string }> {
@@ -1069,9 +1242,9 @@ app.get('/api/my/workspace', requireAuth, (req: AuthedRequest, res: Response) =>
       };
     });
 
-  const visibleDeposits = db.deposits.filter(
-    (d) => isAdmin || d.buyerId === user.id || d.financierId === user.id
-  );
+  const visibleDeposits = db.deposits
+    .filter((d) => isAdmin || d.buyerId === user.id || d.financierId === user.id)
+    .map((d) => sanitizeDeposit(d, isAdmin || d.buyerId === user.id || d.financierId === user.id));
 
   res.json({
     user: sanitizeUser(user),
@@ -1359,6 +1532,137 @@ app.post('/api/orders/:id/confirm', requireAuth, (req: AuthedRequest, res: Respo
 });
 
 // Admin dispute resolution
+// ========================
+// JUST-IN-TIME IBAN DEPOSIT ROUTES
+// ========================
+app.post('/api/deposits', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const buyer = req.user!;
+  const financierId = typeof req.body?.financierId === 'string' ? req.body.financierId.trim() : '';
+  const amountTRY = Number(req.body?.amountTRY);
+  const bankName = typeof req.body?.bankName === 'string' ? req.body.bankName.trim().slice(0, 60) : 'FAST / Havale';
+
+  const financier = db.users.find((u) => u.id === financierId && u.role === 'financier' && !u.isBanned);
+  if (!financier) {
+    res.status(404).json({ error: 'Seçilen finansçı bulunamadı veya aktif değil.' });
+    return;
+  }
+  if (!Number.isFinite(amountTRY) || amountTRY < 100 || amountTRY > 1_000_000) {
+    res.status(400).json({ error: 'Geçerli bir TL tutarı girin (min 100 TRY).' });
+    return;
+  }
+
+  const exchangeRate = 38.5;
+  const commissionRate = 4.0;
+  const grossUSDT = amountTRY / exchangeRate;
+  const feeAmountTRY = Number(((amountTRY * commissionRate) / 100).toFixed(2));
+  const netUSDT = Number((grossUSDT * (1 - commissionRate / 100)).toFixed(2));
+  const availableUSDT = Math.max(0, financier.collateralUSDT - financier.activeExposureUSDT);
+
+  if (netUSDT <= 0 || netUSDT > availableUSDT) {
+    res.status(400).json({
+      error: `Finansçının müsait teminat limiti yetersiz (Müsait: ${availableUSDT.toFixed(2)} USDT).`,
+    });
+    return;
+  }
+
+  const dep: DbDeposit = {
+    id: `DEP-${crypto.randomInt(10000, 99999)}`,
+    buyerId: buyer.id,
+    buyerName: buyer.username,
+    financierId: financier.id,
+    financierName: financier.username,
+    amountTRY: Number(amountTRY.toFixed(2)),
+    amountUSDT: netUSDT,
+    commissionRate,
+    feeAmountTRY,
+    bankName,
+    referenceCode: `BN-${crypto.randomInt(10000, 99999)}`,
+    status: 'awaiting_iban',
+    createdAt: new Date().toISOString(),
+  };
+
+  financier.activeExposureUSDT = Number((financier.activeExposureUSDT + netUSDT).toFixed(2));
+  db.deposits.unshift(dep);
+  logAudit('IBAN Talebi Açıldı', buyer.username, `#${dep.id} (${dep.amountTRY} TRY ➔ ${dep.amountUSDT} USDT) — finansçıdan IBAN bekleniyor.`, 'fiat');
+  saveDb(db);
+
+  // Instant Telegram alert to financier with one-tap "Send IBAN" button
+  if (financier.telegramChatId) {
+    await sendTelegramMessage(
+      financier.telegramChatId,
+      `⚡ <b>Yeni Hızlı IBAN Talebi (#${escapeTgHtml(dep.id)})</b>\n\nMüşteri: <b>${escapeTgHtml(buyer.username)}</b>\nTutar: <b>${dep.amountTRY} TRY</b> (➔ ${dep.amountUSDT} USDT bloke edildi)\nBanka Tercihi: <b>${escapeTgHtml(dep.bankName)}</b>\nRef Kodu: <code>${escapeTgHtml(dep.referenceCode)}</code>\n\nAşağıdaki butona basıp tek mesajda IBAN gönderebilirsin:`,
+      { inline_keyboard: [[{ text: '🏦 IBAN Gönder', callback_data: `cmd:sendiban:${dep.id}` }]] }
+    );
+  }
+
+  res.status(201).json({
+    ok: true,
+    deposit: sanitizeDeposit(dep, false),
+    financierTelegramLinked: Boolean(financier.telegramChatId),
+  });
+});
+
+app.post('/api/deposits/:id/provide-iban', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const dep = db.deposits.find((d) => d.id === req.params.id);
+  if (!dep) {
+    res.status(404).json({ error: 'Talep bulunamadı.' });
+    return;
+  }
+  if (req.user!.role !== 'admin' && dep.financierId !== req.user!.id) {
+    res.status(403).json({ error: 'Bu talebe IBAN tanımlama yetkiniz yok.' });
+    return;
+  }
+  const iban = typeof req.body?.iban === 'string' ? req.body.iban : '';
+  const ibanOwner = typeof req.body?.ibanOwner === 'string' ? req.body.ibanOwner : '';
+  const result = await provideIbanCore(dep, req.user!, iban, ibanOwner);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.post('/api/deposits/:id/upload-receipt', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const dep = db.deposits.find((d) => d.id === req.params.id);
+  if (!dep) {
+    res.status(404).json({ error: 'Talep bulunamadı.' });
+    return;
+  }
+  if (req.user!.role !== 'admin' && dep.buyerId !== req.user!.id) {
+    res.status(403).json({ error: 'Bu talebe dekont ekleme yetkiniz yok.' });
+    return;
+  }
+  if (dep.status !== 'pending_payment') {
+    res.status(400).json({ error: 'Önce finansçıdan IBAN gelmesi gerekiyor.' });
+    return;
+  }
+  dep.receiptFileName = typeof req.body?.fileName === 'string' ? req.body.fileName.trim().slice(0, 120) : 'dekont.pdf';
+  dep.receiptNote = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 240) : '';
+  dep.status = 'receipt_uploaded';
+  logAudit('Dekont Yüklendi', req.user!.username, `#${dep.id}: ${dep.receiptFileName}`, 'fiat');
+  saveDb(db);
+
+  const financier = db.users.find((u) => u.id === dep.financierId);
+  if (financier?.telegramChatId) {
+    await sendTelegramMessage(
+      financier.telegramChatId,
+      `📩 <b>Dekont Geldi (#${escapeTgHtml(dep.id)})</b>\n\nMüşteri: <b>${escapeTgHtml(dep.buyerName)}</b>\nTutar: <b>${dep.amountTRY} TRY</b> (➔ ${dep.amountUSDT} USDT)\nRef Kodu: <code>${escapeTgHtml(dep.referenceCode)}</code>\nDekont: ${escapeTgHtml(dep.receiptFileName)}\nNot: ${escapeTgHtml(dep.receiptNote || 'Yok')}\n\nBanka hesabına ulaştıysa tek tıkla onayla:`,
+      { inline_keyboard: [[{ text: '✅ Havale Geldi — USDT Aktar', callback_data: `cmd:approvedep:${dep.id}` }]] }
+    );
+  }
+  res.json({ ok: true, deposit: sanitizeDeposit(dep, true) });
+});
+
+app.post('/api/deposits/:id/approve', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const dep = db.deposits.find((d) => d.id === req.params.id);
+  if (!dep) {
+    res.status(404).json({ error: 'Talep bulunamadı.' });
+    return;
+  }
+  if (req.user!.role !== 'admin' && dep.financierId !== req.user!.id) {
+    res.status(403).json({ error: 'Bu talebi onaylama yetkiniz yok.' });
+    return;
+  }
+  const result = await approveDepositCore(dep, req.user!);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
 app.post('/api/admin/disputes/:id/resolve', requireAdmin, (req: AuthedRequest, res: Response) => {
   const order = db.orders.find((o) => o.id === req.params.id);
   if (!order) {

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 export const FinancierNetworkView: React.FC = () => {
-  const { financiers, deposits, currentUser, requestFiatDeposit, uploadDepositReceipt, setActiveView } = useApp();
+  const { financiers, deposits, currentUser, requestFiatDeposit, uploadDepositReceipt, refreshServerData } = useApp();
 
   const [selectedFinancier, setSelectedFinancier] = useState<FinancierOffer | null>(null);
   const [amountTRY, setAmountTRY] = useState<number>(2000);
@@ -28,23 +28,43 @@ export const FinancierNetworkView: React.FC = () => {
   const [receiptNote, setReceiptNote] = useState('');
   const [copiedIBAN, setCopiedIBAN] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [depositNotice, setDepositNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   // User's deposits
   const myDeposits = deposits.filter(d => d.buyerId === currentUser.id);
   const activeDeposit = activeDepositId ? deposits.find(d => d.id === activeDepositId) : null;
 
-  const handleStartDeposit = () => {
+  // Poll live status automatically while waiting for financier's Just-in-Time IBAN
+  React.useEffect(() => {
+    if (!activeDeposit || activeDeposit.status !== 'awaiting_iban') return;
+    const timer = setInterval(() => {
+      void refreshServerData();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [activeDeposit?.id, activeDeposit?.status]);
+
+  const handleStartDeposit = async () => {
     if (!selectedFinancier) return;
-    const bank = selectedBank || selectedFinancier.supportedBanks[0];
-    const res = requestFiatDeposit(selectedFinancier.financierId, amountTRY, bank);
+    setBusy(true);
+    setDepositNotice(null);
+    const bank = selectedBank || selectedFinancier.supportedBanks[0] || 'FAST / Havale';
+    const res = await requestFiatDeposit(selectedFinancier.financierId, amountTRY, bank);
+    setBusy(false);
     if (res.success && res.depositId) {
       setActiveDepositId(res.depositId);
+      setDepositNotice({ ok: true, text: res.message });
+    } else {
+      setDepositNotice({ ok: false, text: res.message });
     }
   };
 
-  const handleUploadReceipt = () => {
+  const handleUploadReceipt = async () => {
     if (!activeDepositId) return;
-    uploadDepositReceipt(activeDepositId, receiptFileName || 'dekont_fast_transfer.pdf', receiptNote);
+    setBusy(true);
+    const res = await uploadDepositReceipt(activeDepositId, receiptFileName || 'dekont_fast_transfer.pdf', receiptNote);
+    setBusy(false);
+    setDepositNotice({ ok: res.success, text: res.message });
   };
 
   return (
@@ -80,7 +100,7 @@ export const FinancierNetworkView: React.FC = () => {
       </div>
 
       {/* Active Deposit Notification if pending */}
-      {myDeposits.some(d => ['pending_payment', 'receipt_uploaded'].includes(d.status)) && (
+      {myDeposits.some(d => ['awaiting_iban', 'pending_payment', 'receipt_uploaded'].includes(d.status)) && (
         <div className="bg-amber-950/40 border border-amber-500/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Clock className="w-5 h-5 text-amber-400 animate-spin flex-shrink-0" />
@@ -306,6 +326,12 @@ export const FinancierNetworkView: React.FC = () => {
               <span>Talep açıldığında bu tutardaki kripto finansçının güvence bedelinden kilitlenir. Paran kaybolamaz.</span>
             </div>
 
+            {depositNotice && !depositNotice.ok && (
+              <div className="p-2.5 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 text-[11px] font-mono">
+                {depositNotice.text}
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setSelectedFinancier(null)}
@@ -314,10 +340,11 @@ export const FinancierNetworkView: React.FC = () => {
                 Vazgeç
               </button>
               <button
+                disabled={busy}
                 onClick={handleStartDeposit}
-                className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs font-mono"
+                className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white font-bold text-xs font-mono"
               >
-                Talebi Oluştur & IBAN Bilgilerini Al
+                {busy ? 'Gönderiliyor...' : 'Talep Aç (Finansçıdan IBAN İste)'}
               </button>
             </div>
           </div>
@@ -361,31 +388,57 @@ export const FinancierNetworkView: React.FC = () => {
               </div>
             </div>
 
-            {/* IBAN & Reference code to copy */}
-            <div className="space-y-2.5 text-xs font-mono">
-              <div className="bg-zinc-50 p-3 rounded-lg border border-zinc-200 space-y-1">
-                <div className="flex items-center justify-between text-zinc-500">
-                  <span>Alıcı Adı / Unvan:</span>
+            {/* Just-in-Time IBAN waiting state vs Revealed IBAN */}
+            {activeDeposit.status === 'awaiting_iban' ? (
+              <div className="bg-amber-950/30 border border-amber-500/40 p-5 rounded-xl text-center space-y-3">
+                <Clock className="w-8 h-8 text-amber-400 mx-auto animate-pulse" />
+                <div className="text-sm font-bold text-amber-200">
+                  Finansçıdan Hızlı IBAN Bekleniyor...
                 </div>
-                <div className="text-white font-bold">{activeDeposit.ibanOwner}</div>
-              </div>
-
-              <div className="bg-zinc-50 p-3 rounded-lg border border-zinc-200 space-y-1">
-                <div className="flex items-center justify-between text-zinc-500">
-                  <span>Banka & IBAN:</span>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  Talebiniz <strong>{activeDeposit.financierName}</strong> hesabına Telegram ve web panelinden anında iletildi.
+                  Finansçı IBAN paylaştığı anda burada otomatik olarak görünecektir.
+                </p>
+                <div className="inline-block px-3 py-1 rounded-lg bg-black/40 border border-amber-500/30 text-amber-300 font-mono text-xs">
+                  Referans Kodu: {activeDeposit.referenceCode}
+                </div>
+                <div>
                   <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(activeDeposit.iban);
-                      setCopiedIBAN(true);
-                      setTimeout(() => setCopiedIBAN(false), 2000);
-                    }}
-                    className="text-emerald-400 hover:text-emerald-300 flex items-center gap-1 text-[11px]"
+                    onClick={() => refreshServerData()}
+                    className="mt-1 px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs font-mono"
                   >
-                    <Copy className="w-3 h-3" />
-                    {copiedIBAN ? 'Kopyalandı!' : 'IBAN Kopyala'}
+                    Durumu Şimdi Kontrol Et
                   </button>
                 </div>
-                <div className="text-emerald-400 font-bold tracking-wider">{activeDeposit.iban}</div>
+              </div>
+            ) : (
+            <>
+            <div className="space-y-2.5 text-xs font-mono">
+              <div className="bg-zinc-50 dark:bg-[#1a1e2a] p-3 rounded-lg border border-zinc-200 dark:border-zinc-700 space-y-1">
+                <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400">
+                  <span>Alıcı Adı / Unvan:</span>
+                </div>
+                <div className="text-zinc-900 dark:text-zinc-100 font-bold">{activeDeposit.ibanOwner || 'Belirtilmedi'}</div>
+              </div>
+
+              <div className="bg-zinc-50 dark:bg-[#1a1e2a] p-3 rounded-lg border border-zinc-200 dark:border-zinc-700 space-y-1">
+                <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400">
+                  <span>Banka & IBAN:</span>
+                  {activeDeposit.iban && (
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(activeDeposit.iban || '');
+                        setCopiedIBAN(true);
+                        setTimeout(() => setCopiedIBAN(false), 2000);
+                      }}
+                      className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 flex items-center gap-1 text-[11px]"
+                    >
+                      <Copy className="w-3 h-3" />
+                      {copiedIBAN ? 'Kopyalandı!' : 'IBAN Kopyala'}
+                    </button>
+                  )}
+                </div>
+                <div className="text-emerald-600 dark:text-emerald-400 font-bold tracking-wider">{activeDeposit.iban}</div>
               </div>
 
               <div className="bg-amber-950/20 border border-amber-500/40 p-3 rounded-lg space-y-1">
@@ -403,7 +456,7 @@ export const FinancierNetworkView: React.FC = () => {
                     {copiedRef ? 'Kopyalandı!' : 'Kodu Kopyala'}
                   </button>
                 </div>
-                <div className="text-white text-base font-bold tracking-widest">{activeDeposit.referenceCode}</div>
+                <div className="text-zinc-900 dark:text-white text-base font-bold tracking-widest">{activeDeposit.referenceCode}</div>
                 <p className="text-[10px] text-zinc-500">
                   * Otomatik eşleşme için banka açıklama alanına sadece bu referans kodunu yazınız.
                 </p>
@@ -412,7 +465,7 @@ export const FinancierNetworkView: React.FC = () => {
 
             {/* Receipt Upload Box */}
             <div className="space-y-2 pt-1">
-              <label className="text-xs font-mono text-zinc-700">Ödemeyi Yaptıktan Sonra Dekont Ekleyin:</label>
+              <label className="text-xs font-mono text-zinc-700 dark:text-zinc-300">Ödemeyi Yaptıktan Sonra Dekont Ekleyin:</label>
               
               {activeDeposit.status === 'receipt_uploaded' ? (
                 <div className="bg-emerald-950/20 border border-emerald-500/40 p-3 rounded-lg text-xs font-mono text-emerald-300 flex items-center gap-2">
@@ -458,8 +511,10 @@ export const FinancierNetworkView: React.FC = () => {
                 </div>
               )}
             </div>
+            </>
+            )}
 
-            <div className="flex items-center justify-end pt-2 border-t border-zinc-200">
+            <div className="flex items-center justify-end pt-2 border-t border-zinc-200 dark:border-zinc-800">
               <button
                 onClick={() => {
                   setActiveDepositId(null);

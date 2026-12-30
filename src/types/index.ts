@@ -130,10 +130,11 @@ export interface FiatDepositRequest {
   commissionRate: number;
   feeAmountTRY: number;
   bankName: string;
-  iban: string;
-  ibanOwner: string;
+  iban?: string;
+  ibanOwner?: string;
+  ibanProvidedAt?: string;
   referenceCode: string;
-  status: 'pending_payment' | 'receipt_uploaded' | 'verified_credited' | 'disputed' | 'cancelled';
+  status: 'awaiting_iban' | 'pending_payment' | 'receipt_uploaded' | 'verified_credited' | 'disputed' | 'cancelled';
   createdAt: string;
   receiptNote?: string;
   receiptFileName?: string;

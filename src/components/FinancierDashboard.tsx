@@ -18,27 +18,49 @@ export const FinancierDashboard: React.FC = () => {
     currentUser, 
     deposits, 
     financiers, 
+    provideDepositIban,
     financierApproveDeposit, 
     depositCollateral, 
     withdrawCollateral 
   } = useApp();
 
   const myFinancierOffer = financiers.find(f => f.financierId === currentUser.id);
-  const myIncomingDeposits = deposits.filter(d => d.financierId === currentUser.id);
+  const myIncomingDeposits = deposits.filter(d => d.financierId === currentUser.id || currentUser.role === 'admin');
 
   // Selected deposit review modal
   const [inspectDeposit, setInspectDeposit] = useState<any | null>(null);
+  const [ibanInputs, setIbanInputs] = useState<Record<string, { iban: string; owner: string }>>({});
+  const [ibanBusyId, setIbanBusyId] = useState<string | null>(null);
 
   // Collateral modal
   const [collateralAmount, setCollateralAmount] = useState(500);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const awaitingIbanDeposits = myIncomingDeposits.filter(d => d.status === 'awaiting_iban');
   const pendingDeposits = myIncomingDeposits.filter(d => d.status === 'receipt_uploaded');
   const completedDeposits = myIncomingDeposits.filter(d => d.status === 'verified_credited');
 
-  const handleApprove = (depositId: string) => {
-    const res = financierApproveDeposit(depositId);
+  const handleSendIban = async (depositId: string) => {
+    const entry = ibanInputs[depositId] || { iban: '', owner: '' };
+    setIbanBusyId(depositId);
+    const res = await provideDepositIban(depositId, entry.iban, entry.owner);
+    setIbanBusyId(null);
+    setFeedback(res.message);
+    if (res.success) {
+      setIbanInputs((prev) => {
+        const next = { ...prev };
+        delete next[depositId];
+        return next;
+      });
+    }
+    setTimeout(() => setFeedback(null), 4000);
+  };
+
+  const handleApprove = async (depositId: string) => {
+    const res = await financierApproveDeposit(depositId);
+    setFeedback(res.message);
     setInspectDeposit(null);
+    setTimeout(() => setFeedback(null), 4000);
   };
 
   return (
@@ -123,6 +145,72 @@ export const FinancierDashboard: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* FAST IBAN REQUESTS QUEUE (JUST-IN-TIME) */}
+      {awaitingIbanDeposits.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Building2 className="w-5 h-5 text-purple-400" />
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">⚡ Hızlı IBAN Bekleyen Müşteri Talepleri</h2>
+            </div>
+            <span className="text-xs font-mono text-purple-300 bg-purple-950/60 border border-purple-500/30 px-2.5 py-1 rounded-full">
+              {awaitingIbanDeposits.length} IBAN Bekliyor
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {awaitingIbanDeposits.map(dep => {
+              const entry = ibanInputs[dep.id] || { iban: '', owner: '' };
+              return (
+                <div
+                  key={dep.id}
+                  className="bg-white dark:bg-[#141720] border border-purple-500/40 rounded-xl p-4 space-y-3 shadow-lg"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">#{dep.id}</span>
+                      <span className="bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded font-bold">{dep.amountTRY} TRY</span>
+                      <span className="text-zinc-500">➔</span>
+                      <span className="text-emerald-400 font-bold">{dep.amountUSDT} USDT</span>
+                    </div>
+                    <div className="text-zinc-500 dark:text-zinc-400">
+                      Müşteri: <strong className="text-zinc-800 dark:text-zinc-200">{dep.buyerName}</strong> • Banka: <strong>{dep.bankName}</strong> • Ref: <strong className="text-amber-400">{dep.referenceCode}</strong>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      placeholder="TR00 0000 0000 0000 0000 0000 00"
+                      value={entry.iban}
+                      onChange={(e) => setIbanInputs(prev => ({ ...prev, [dep.id]: { ...entry, iban: e.target.value } }))}
+                      className="sm:col-span-1 px-3 py-2 rounded-lg bg-zinc-50 dark:bg-[#1a1e2a] border border-zinc-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-zinc-100"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Alıcı Adı Soyadı / Unvan"
+                      value={entry.owner}
+                      onChange={(e) => setIbanInputs(prev => ({ ...prev, [dep.id]: { ...entry, owner: e.target.value } }))}
+                      className="sm:col-span-1 px-3 py-2 rounded-lg bg-zinc-50 dark:bg-[#1a1e2a] border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-zinc-100"
+                    />
+                    <button
+                      disabled={ibanBusyId === dep.id}
+                      onClick={() => handleSendIban(dep.id)}
+                      className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white font-bold text-xs font-mono"
+                    >
+                      {ibanBusyId === dep.id ? 'Gönderiliyor...' : "IBAN'ı Şifreli Gönder"}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    * Aynı işlemi Telegram botundaki <strong>🏦 IBAN Gönder</strong> butonuna basıp tek mesajda da tamamlayabilirsin.
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* PENDING TRANSFERS QUEUE */}
       <div className="space-y-3">

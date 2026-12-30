@@ -133,10 +133,15 @@ async function ensureSchema(client: PoolClient): Promise<void> {
       bank_name TEXT NOT NULL DEFAULT '',
       reference_code TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL,
+      encrypted_iban JSONB,
+      iban_provided_at TEXT,
       receipt_note TEXT,
       receipt_file_name TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE deposits ADD COLUMN IF NOT EXISTS encrypted_iban JSONB;
+    ALTER TABLE deposits ADD COLUMN IF NOT EXISTS iban_provided_at TEXT;
 
     CREATE TABLE IF NOT EXISTS audit_logs (
       id TEXT PRIMARY KEY,
@@ -299,10 +304,12 @@ async function writeStateTransactional(client: PoolClient, state: any): Promise<
   const deposits: any[] = Array.isArray(state.deposits) ? state.deposits : [];
   for (const d of deposits) {
     await client.query(
-      `INSERT INTO deposits (id, buyer_id, buyer_name, financier_id, financier_name, amount_try, amount_usdt, commission_rate, fee_amount_try, bank_name, reference_code, status, receipt_note, receipt_file_name, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+      `INSERT INTO deposits (id, buyer_id, buyer_name, financier_id, financier_name, amount_try, amount_usdt, commission_rate, fee_amount_try, bank_name, reference_code, status, encrypted_iban, iban_provided_at, receipt_note, receipt_file_name, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17)
        ON CONFLICT (id) DO UPDATE SET
          status = EXCLUDED.status,
+         encrypted_iban = EXCLUDED.encrypted_iban,
+         iban_provided_at = EXCLUDED.iban_provided_at,
          receipt_note = EXCLUDED.receipt_note,
          receipt_file_name = EXCLUDED.receipt_file_name`,
       [
@@ -318,6 +325,8 @@ async function writeStateTransactional(client: PoolClient, state: any): Promise<
         d.bankName || '',
         d.referenceCode || '',
         d.status,
+        d.encryptedIban ? JSON.stringify(d.encryptedIban) : null,
+        d.ibanProvidedAt ?? null,
         d.receiptNote ?? null,
         d.receiptFileName ?? null,
         d.createdAt || new Date().toISOString(),
@@ -440,6 +449,8 @@ async function readStateFromPg(client: PoolClient): Promise<any | null> {
       bankName: r.bank_name,
       referenceCode: r.reference_code,
       status: r.status,
+      encryptedIban: r.encrypted_iban ?? undefined,
+      ibanProvidedAt: r.iban_provided_at ?? undefined,
       receiptNote: r.receipt_note ?? undefined,
       receiptFileName: r.receipt_file_name ?? undefined,
       createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
