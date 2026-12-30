@@ -543,34 +543,245 @@ function logAudit(
   }
 }
 
-async function sendTelegramMessage(chatId: string, text: string): Promise<{ ok: boolean; error?: string }> {
+function escapeTgHtml(str: string): string {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+async function telegramApiCall(
+  method: string,
+  payload: Record<string, unknown>
+): Promise<{ ok: boolean; result?: any; description?: string; error?: string }> {
   if (!TELEGRAM_BOT_TOKEN) {
     return { ok: false, error: 'TELEGRAM_BOT_TOKEN sunucuda tanımlı değil.' };
-  }
-  if (!/^-?\d+$/.test(chatId)) {
-    return { ok: false, error: 'Geçersiz chat ID.' };
   }
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
-    const resp = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    const resp = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'Markdown',
-      }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
     clearTimeout(timer);
-    if (!resp.ok) {
-      return { ok: false, error: `Telegram API hata kodu: ${resp.status}` };
+    const data = (await resp.json().catch(() => null)) as any;
+    if (!resp.ok || (data && data.ok === false)) {
+      return {
+        ok: false,
+        description: typeof data?.description === 'string' ? data.description : undefined,
+        error: `Telegram API hata kodu: ${resp.status}${data?.description ? ` (${data.description})` : ''}`,
+      };
     }
-    return { ok: true };
+    return { ok: true, result: data?.result };
   } catch {
     return { ok: false, error: 'Telegram sunucusuna ulaşılamadı.' };
   }
+}
+
+async function sendTelegramMessage(
+  chatId: string,
+  text: string,
+  replyMarkup?: Record<string, unknown>
+): Promise<{ ok: boolean; error?: string }> {
+  if (!/^-?\d+$/.test(chatId)) {
+    return { ok: false, error: 'Geçersiz chat ID.' };
+  }
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+  };
+  if (replyMarkup) {
+    payload.reply_markup = replyMarkup;
+  }
+  const res = await telegramApiCall('sendMessage', payload);
+  if (!res.ok) {
+    // Fallback without parse_mode so messages are never silently dropped on formatting edge cases
+    const plainPayload: Record<string, unknown> = {
+      chat_id: chatId,
+      text: text.replace(/<[^>]+>/g, ''),
+      disable_web_page_preview: true,
+    };
+    if (replyMarkup) plainPayload.reply_markup = replyMarkup;
+    return telegramApiCall('sendMessage', plainPayload);
+  }
+  return { ok: true };
+}
+
+function getMainTelegramKeyboard() {
+  const baseUrl = APP_URL.startsWith('https://') ? APP_URL.replace(/\/+$/, '') : `https://${db.settings.domain}`;
+  return {
+    inline_keyboard: [
+      [
+        { text: '🛒 İlanlar', callback_data: 'cmd:market' },
+        { text: '📦 Siparişlerim', callback_data: 'cmd:orders' },
+      ],
+      [
+        { text: '💳 Cüzdanım', callback_data: 'cmd:wallet' },
+        { text: '🏦 Finansçılar', callback_data: 'cmd:financiers' },
+      ],
+      [{ text: '🌐 blacknet.ge Web Paneli', url: baseUrl }],
+    ],
+  };
+}
+
+async function handleTelegramBotCommand(chatId: string, rawText: string, fromUsername?: string) {
+  const text = rawText.trim();
+  const linkedUser = db.users.find((u) => u.telegramChatId === chatId);
+  const baseUrl = APP_URL.startsWith('https://') ? APP_URL.replace(/\/+$/, '') : `https://${db.settings.domain}`;
+  const kb = getMainTelegramKeyboard();
+
+  // Deep-link account pairing: /start BN-XXXXXXXX
+  if (text.startsWith('/start ')) {
+    const code = text.slice(7).trim();
+    const link = db.telegramLinks.find((l) => l.code === code && l.expiresAt > Date.now());
+    if (link) {
+      const user = db.users.find((u) => u.id === link.userId);
+      if (user) {
+        user.telegramChatId = chatId;
+        if (fromUsername) {
+          user.telegramHandle = `@${fromUsername}`;
+        }
+        db.telegramLinks = db.telegramLinks.filter((l) => l.code !== code);
+        logAudit('Telegram Bağlandı', user.username, 'Hesap Telegram bildirimleri ile eşleştirildi.', 'system');
+        saveDb(db);
+        await sendTelegramMessage(
+          chatId,
+          `✅ <b>blacknet.ge</b> hesabınız (<b>${escapeTgHtml(user.username)}</b>) başarıyla bağlandı!\n\nAşağıdaki menüden işlemlerinizi yönetebilirsiniz.`,
+          kb
+        );
+        return;
+      }
+    }
+    await sendTelegramMessage(
+      chatId,
+      `⚠️ Bağlantı kodu geçersiz veya süresi dolmuş.\nWeb panelinden yeni bir bağlantı kodu oluşturabilirsiniz: ${escapeTgHtml(baseUrl)}`,
+      kb
+    );
+    return;
+  }
+
+  const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@[a-z0-9_]+$/i, '');
+
+  if (cmd === '/start' || cmd === '/menu' || cmd === 'cmd:menu') {
+    const statusLine = linkedUser
+      ? `✅ Bağlı Hesap: <b>${escapeTgHtml(linkedUser.username)}</b> (${escapeTgHtml(linkedUser.role.toUpperCase())})`
+      : `ℹ️ Hesabınız henüz bağlı değil. Web panelinden giriş yapıp Telegram bağlantısı kurabilirsiniz.`;
+    await sendTelegramMessage(
+      chatId,
+      `🛡️ <b>blacknet.ge Escrow & Drop Botu</b>\n\n${statusLine}\n\nKomisyon: <b>%${db.settings.platformFeePercent}</b> • Oto-Onay: <b>${db.settings.autoConfirmHours} saat</b>\n\nBir işlem seçin:`,
+      kb
+    );
+    return;
+  }
+
+  if (cmd === '/market' || cmd === 'cmd:market') {
+    if (db.products.length === 0) {
+      await sendTelegramMessage(chatId, '🛒 Şu anda aktif ilan bulunmuyor.', kb);
+      return;
+    }
+    const items = db.products.slice(0, 8).map((p, idx) => {
+      const dropLabel = p.dropType === 'dead_drop' ? 'Hazır Zula' : 'Canlı Zula';
+      return `${idx + 1}. <b>${escapeTgHtml(p.title)}</b>\n   💰 ${p.priceUSDT} USDT • 📍 ${escapeTgHtml(p.city)} / ${escapeTgHtml(p.district)} • ${dropLabel}`;
+    });
+    await sendTelegramMessage(
+      chatId,
+      `🛒 <b>Aktif İlanlar (${db.products.length})</b>\n\n${items.join('\n\n')}\n\nSipariş vermek için web panelini açın.`,
+      kb
+    );
+    return;
+  }
+
+  if (cmd === '/siparisler' || cmd === 'cmd:orders') {
+    if (!linkedUser) {
+      await sendTelegramMessage(chatId, '🔒 Siparişlerinizi görmek için önce web panelinden Telegram hesabınızı bağlayın.', kb);
+      return;
+    }
+    const userOrders = db.orders.filter((o) => o.buyerId === linkedUser.id || o.sellerId === linkedUser.id).slice(0, 8);
+    if (userOrders.length === 0) {
+      await sendTelegramMessage(chatId, '📦 Henüz kayıtlı siparişiniz bulunmuyor.', kb);
+      return;
+    }
+    const lines = userOrders.map(
+      (o) => `• <b>#${escapeTgHtml(o.id)}</b> — ${escapeTgHtml(o.productTitle)}\n  ${o.productPriceUSDT} USDT • Durum: <code>${escapeTgHtml(o.escrowStatus)}</code>`
+    );
+    await sendTelegramMessage(chatId, `📦 <b>Siparişleriniz (${userOrders.length})</b>\n\n${lines.join('\n\n')}`, kb);
+    return;
+  }
+
+  if (cmd === '/cuzdan' || cmd === '/bakiye' || cmd === 'cmd:wallet') {
+    if (!linkedUser) {
+      await sendTelegramMessage(chatId, '🔒 Cüzdan bilginizi görmek için önce web panelinden Telegram hesabınızı bağlayın.', kb);
+      return;
+    }
+    await sendTelegramMessage(
+      chatId,
+      `💳 <b>Cüzdan Özeti (${escapeTgHtml(linkedUser.username)})</b>\n\nKullanılabilir Bakiye: <b>${linkedUser.balanceUSDT.toFixed(2)} USDT</b>\nKilitli Teminat: <b>${linkedUser.collateralUSDT.toFixed(2)} USDT</b>\nAçık İşlem Riski: <b>${linkedUser.activeExposureUSDT.toFixed(2)} USDT</b>`,
+      kb
+    );
+    return;
+  }
+
+  if (cmd === '/finans' || cmd === 'cmd:financiers') {
+    const fins = db.users.filter((u) => u.role === 'financier' && !u.isBanned);
+    if (fins.length === 0) {
+      await sendTelegramMessage(chatId, '🏦 Şu anda aktif finansçı bulunmuyor.', kb);
+      return;
+    }
+    const lines = fins.map((f) => {
+      const avail = Math.max(0, Number((f.collateralUSDT - f.activeExposureUSDT).toFixed(2)));
+      return `• <b>${escapeTgHtml(f.username)}</b> — Limit: ${avail} USDT • Güven: %${f.reputation.trustScore}`;
+    });
+    await sendTelegramMessage(chatId, `🏦 <b>Aktif Finansçılar</b>\n\n${lines.join('\n')}`, kb);
+    return;
+  }
+
+  if (cmd === '/yardim' || cmd === '/help' || cmd === 'cmd:help') {
+    await sendTelegramMessage(
+      chatId,
+      `ℹ️ <b>Komutlar</b>\n/menu — Ana menü\n/market — Aktif ilanları listele\n/siparisler — Siparişlerini gör\n/cuzdan — Bakiye ve teminat\n/finans — Aktif finansçılar`,
+      kb
+    );
+    return;
+  }
+
+  await sendTelegramMessage(chatId, `Komutu anlayamadım. Ana menü için /menu veya aşağıdaki butonları kullanabilirsin.`, kb);
+}
+
+async function autoConfigureTelegramBot(trigger: string): Promise<{ ok: boolean; webhookUrl?: string; error?: string }> {
+  if (!TELEGRAM_BOT_TOKEN) {
+    return { ok: false, error: 'TELEGRAM_BOT_TOKEN tanımlı değil.' };
+  }
+  const baseUrl = APP_URL.startsWith('https://') ? APP_URL.replace(/\/+$/, '') : `https://${db.settings.domain}`;
+  const webhookUrl = `${baseUrl}/api/telegram/webhook`;
+  const payload: Record<string, unknown> = {
+    url: webhookUrl,
+    allowed_updates: ['message', 'callback_query'],
+  };
+  if (TELEGRAM_WEBHOOK_SECRET) {
+    payload.secret_token = TELEGRAM_WEBHOOK_SECRET;
+  }
+  const whRes = await telegramApiCall('setWebhook', payload);
+  if (!whRes.ok) {
+    console.warn(`[blacknet.ge] Telegram setWebhook failed (${trigger}):`, whRes.error);
+    return { ok: false, error: whRes.error };
+  }
+  await telegramApiCall('setMyCommands', {
+    commands: [
+      { command: 'menu', description: 'Ana menüyü aç' },
+      { command: 'market', description: 'Aktif ilanları listele' },
+      { command: 'siparisler', description: 'Siparişlerimi göster' },
+      { command: 'cuzdan', description: 'Bakiye ve teminat özeti' },
+      { command: 'finans', description: 'Aktif finansçıları listele' },
+      { command: 'yardim', description: 'Komut listesi' },
+    ],
+  }).catch(() => {});
+  console.log(`[blacknet.ge] Telegram webhook registered (${trigger}): ${webhookUrl}`);
+  return { ok: true, webhookUrl };
 }
 
 // Auth middleware
@@ -1216,26 +1427,29 @@ app.post('/api/telegram/webhook', async (req: Request, res: Response) => {
       return;
     }
   }
+  if (req.body?.callback_query) {
+    const cq = req.body.callback_query;
+    const cqId = typeof cq.id === 'string' ? cq.id : '';
+    const cqChatId = cq.message?.chat?.id !== undefined ? String(cq.message.chat.id) : '';
+    const cqData = typeof cq.data === 'string' ? cq.data : '';
+    const cqUsername = typeof cq.from?.username === 'string' ? cq.from.username : undefined;
+    if (cqId) {
+      void telegramApiCall('answerCallbackQuery', { callback_query_id: cqId });
+    }
+    if (cqChatId && cqData) {
+      await handleTelegramBotCommand(cqChatId, cqData, cqUsername);
+    }
+    res.json({ ok: true });
+    return;
+  }
+
   const msg = req.body?.message;
   const chatId = msg?.chat?.id !== undefined ? String(msg.chat.id) : '';
   const text = typeof msg?.text === 'string' ? msg.text.trim() : '';
+  const fromUsername = typeof msg?.from?.username === 'string' ? msg.from.username : undefined;
 
-  if (chatId && text.startsWith('/start ')) {
-    const code = text.slice(7).trim();
-    const link = db.telegramLinks.find((l) => l.code === code && l.expiresAt > Date.now());
-    if (link) {
-      const user = db.users.find((u) => u.id === link.userId);
-      if (user) {
-        user.telegramChatId = chatId;
-        if (typeof msg?.from?.username === 'string') {
-          user.telegramHandle = `@${msg.from.username}`;
-        }
-        db.telegramLinks = db.telegramLinks.filter((l) => l.code !== code);
-        logAudit('Telegram Bağlandı', user.username, 'Hesap Telegram bildirimleri ile eşleştirildi.', 'system');
-        saveDb(db);
-        await sendTelegramMessage(chatId, `✅ *blacknet.ge* hesabınız (${user.username}) başarıyla bağlandı!`);
-      }
-    }
+  if (chatId && text) {
+    await handleTelegramBotCommand(chatId, text, fromUsername);
   }
   res.json({ ok: true });
 });
@@ -1403,40 +1617,35 @@ app.put('/api/admin/settings', requireAdmin, (req: AuthedRequest, res: Response)
   res.json({ ok: true, settings: db.settings });
 });
 
-app.post('/api/admin/telegram/register-webhook', requireAdmin, async (req: AuthedRequest, res: Response) => {
+app.get('/api/admin/telegram/status', requireAdmin, async (_req: AuthedRequest, res: Response) => {
   if (!TELEGRAM_BOT_TOKEN) {
-    res.status(503).json({
-      ok: false,
-      error: 'TELEGRAM_BOT_TOKEN sunucudaki .env dosyasında tanımlı değil. Önce setup-env.sh çalıştırın.',
-    });
+    res.json({ configured: false, ok: false, error: 'TELEGRAM_BOT_TOKEN tanımlı değil.' });
     return;
   }
-  const baseUrl = APP_URL.startsWith('https://') ? APP_URL.replace(/\/+$/, '') : `https://${db.settings.domain}`;
-  const webhookUrl = `${baseUrl}/api/telegram/webhook`;
-  const payload: Record<string, string> = { url: webhookUrl };
-  if (TELEGRAM_WEBHOOK_SECRET) {
-    payload.secret_token = TELEGRAM_WEBHOOK_SECRET;
+  const [me, wh] = await Promise.all([
+    telegramApiCall('getMe', {}),
+    telegramApiCall('getWebhookInfo', {}),
+  ]);
+  res.json({
+    configured: true,
+    ok: me.ok && wh.ok,
+    botUsername: me.result?.username ? `@${me.result.username}` : null,
+    webhookUrl: wh.result?.url || '',
+    pendingUpdateCount: wh.result?.pending_update_count ?? 0,
+    lastErrorMessage: wh.result?.last_error_message || null,
+    error: !me.ok ? me.error : !wh.ok ? wh.error : null,
+  });
+});
+
+app.post('/api/admin/telegram/register-webhook', requireAdmin, async (req: AuthedRequest, res: Response) => {
+  const reg = await autoConfigureTelegramBot('admin_panel');
+  if (!reg.ok) {
+    res.status(TELEGRAM_BOT_TOKEN ? 502 : 503).json({ ok: false, error: reg.error });
+    return;
   }
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const resp = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!resp.ok) {
-      res.status(502).json({ ok: false, error: `Telegram API hata kodu: ${resp.status}` });
-      return;
-    }
-    logAudit('Telegram Webhook Kaydedildi', req.user!.username, `Webhook: ${webhookUrl}`, 'system');
-    saveDb(db);
-    res.json({ ok: true, webhookUrl });
-  } catch {
-    res.status(502).json({ ok: false, error: 'Telegram API sunucusuna ulaşılamadı.' });
-  }
+  logAudit('Telegram Webhook Kaydedildi', req.user!.username, `Webhook: ${reg.webhookUrl}`, 'system');
+  saveDb(db);
+  res.json({ ok: true, webhookUrl: reg.webhookUrl });
 });
 
 app.get('/api/admin/backup', requireAdmin, (_req: AuthedRequest, res: Response) => {
@@ -1479,6 +1688,9 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[blacknet.ge] Server listening on http://0.0.0.0:${PORT} (${isProduction ? 'production' : 'development'})`);
+    if (isProduction && TELEGRAM_BOT_TOKEN && APP_URL.startsWith('https://')) {
+      void autoConfigureTelegramBot('startup');
+    }
   });
 }
 
