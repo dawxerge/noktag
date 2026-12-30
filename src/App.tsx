@@ -12,19 +12,16 @@ import { ArchitectureAndRecommendations } from './components/ArchitectureAndReco
 import { HowItWorksView } from './components/HowItWorksView';
 import { MessagingHubView } from './components/MessagingHubView';
 import { CryptoLedgerView } from './components/CryptoLedgerView';
+import { AuthModal } from './components/AuthModal';
 import { 
   ShieldCheck, 
-  Lock, 
   Send, 
-  ExternalLink, 
-  Cpu, 
-  CheckCircle2, 
-  RefreshCw,
-  Users
+  CheckCircle2,
+  Lock
 } from 'lucide-react';
 
 const MainContent: React.FC = () => {
-  const { activeView, setActiveView, currentUser, switchUser, users, settings, telegramNotifications, markTelegramPushRead } = useApp();
+  const { activeView, setActiveView, currentUser, isAuthenticated, openAuthModal, settings, telegramNotifications, markTelegramPushRead } = useApp();
 
   const renderActiveView = () => {
     switch (activeView) {
@@ -55,8 +52,10 @@ const MainContent: React.FC = () => {
     }
   };
 
-  // Filter unread notifications for current user
-  const activeNotifications = telegramNotifications.filter(n => n.userId === currentUser.id && !n.read);
+  // Filter unread notifications for authenticated user
+  const activeNotifications = isAuthenticated
+    ? telegramNotifications.filter(n => n.userId === currentUser.id && !n.read)
+    : [];
 
   return (
     <div className="min-h-screen bg-[var(--canvas-bg)] text-[var(--text-primary)] flex flex-col font-sans transition-colors duration-200">
@@ -110,26 +109,32 @@ const MainContent: React.FC = () => {
             </div>
           </div>
 
-          {/* Role Switching Quick Bar in Footer */}
           <div className="bg-zinc-50 dark:bg-[#141720] p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 text-xs font-medium">
-              <Users className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
-              <span>Simülasyon Rolleri (Tek Tıkla Geçiş):</span>
+              <Lock className="w-4 h-4 text-emerald-500" />
+              <span>Canlı Üretim Ortamı • Sunucu Doğrulamalı Escrow & Şifreli Zula Kayıtları</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {users.map(u => (
-                <button
-                  key={u.id}
-                  onClick={() => switchUser(u.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                    u.id === currentUser.id
-                      ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm'
-                      : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700 hover:text-zinc-900 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  {u.username} ({u.role.toUpperCase()})
-                </button>
-              ))}
+            <div className="flex items-center gap-2">
+              {!isAuthenticated ? (
+                <>
+                  <button
+                    onClick={() => openAuthModal('login')}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                  >
+                    Giriş Yap
+                  </button>
+                  <button
+                    onClick={() => openAuthModal('register')}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+                  >
+                    Kayıt Ol
+                  </button>
+                </>
+              ) : (
+                <span className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  Oturum Açık: {currentUser.username} ({currentUser.role.toUpperCase()})
+                </span>
+              )}
             </div>
           </div>
 
@@ -157,6 +162,7 @@ const MainContent: React.FC = () => {
           </div>
         </div>
       </footer>
+      <AuthModal />
     </div>
   );
 };

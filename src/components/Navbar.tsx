@@ -13,22 +13,27 @@ import {
   FileText,
   Sun,
   Moon,
-  Server
+  Server,
+  LogIn,
+  LogOut,
+  UserPlus
 } from 'lucide-react';
 import { ServerStatusModal } from './ServerStatusModal';
 
 export const Navbar: React.FC = () => {
   const { 
     currentUser, 
-    users, 
-    switchUser, 
+    isAuthenticated,
+    isServerOnline,
+    openAuthModal,
+    logout,
+    refreshServerData,
     activeView, 
     setActiveView, 
     orders,
     deposits,
     conversations,
     settings,
-    resetAllData,
     theme,
     toggleTheme
   } = useApp();
@@ -92,13 +97,13 @@ export const Navbar: React.FC = () => {
             <Server className="w-3 h-3" />
             <span>Canlı Sunucu</span>
           </button>
-          <button 
-            onClick={() => resetAllData()} 
-            title="Verileri sıfırla" 
+          <button
+            onClick={() => refreshServerData()}
+            title="Sunucu verilerini yenile"
             className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 flex items-center gap-1 ml-2 transition-colors"
           >
             <RefreshCw className="w-3 h-3" />
-            <span className="hidden md:inline">Sıfırla</span>
+            <span className="hidden md:inline">{isServerOnline ? 'Senkronize' : 'Yenile'}</span>
           </button>
         </div>
       </div>
@@ -307,80 +312,102 @@ export const Navbar: React.FC = () => {
               )}
             </button>
 
-            {/* Wallet Balance Chip */}
-            <div className="bg-zinc-50 dark:bg-[#141720] border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 flex items-center gap-2.5 shadow-2xs">
-              <div className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300">
-                <Wallet className="w-3.5 h-3.5" />
+            {!isAuthenticated ? (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => openAuthModal('login')}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Giriş Yap</span>
+                </button>
+                <button
+                  onClick={() => openAuthModal('register')}
+                  className="hidden sm:flex px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-[#141720] dark:hover:bg-[#1c202d] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium items-center gap-1.5 transition-colors"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Kayıt Ol</span>
+                </button>
               </div>
-              <div className="text-left">
-                <div className="text-[10px] uppercase text-zinc-400 dark:text-zinc-500 leading-none">Bakiye</div>
-                <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-tight">
-                  {currentUser.balanceUSDT.toFixed(2)} <span className="text-[10px] text-zinc-500 font-normal">USDT</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Role / User Switcher Dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                className="bg-white dark:bg-[#141720] hover:bg-zinc-50 dark:hover:bg-[#1c202d] border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 flex items-center gap-2 text-left transition-colors shadow-2xs"
-              >
-                <img 
-                  src={currentUser.avatarUrl} 
-                  alt={currentUser.username} 
-                  className="w-6 h-6 rounded-full object-cover border border-zinc-200 dark:border-zinc-700"
-                />
-                <div className="hidden sm:block">
-                  <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                    {currentUser.username}
-                    {getRoleBadge(currentUser.role)}
+            ) : (
+              <>
+                {/* Wallet Balance Chip */}
+                <div className="bg-zinc-50 dark:bg-[#141720] border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 flex items-center gap-2.5 shadow-2xs">
+                  <div className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300">
+                    <Wallet className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="text-left">
+                    <div className="text-[10px] uppercase text-zinc-400 dark:text-zinc-500 leading-none">Bakiye</div>
+                    <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-tight">
+                      {currentUser.balanceUSDT.toFixed(2)} <span className="text-[10px] text-zinc-500 font-normal">USDT</span>
+                    </div>
                   </div>
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
-              </button>
 
-              {userDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-72 bg-white dark:bg-[#141720] border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl z-50 p-2 text-xs">
-                  <div className="px-3 py-2 border-b border-zinc-100 dark:border-zinc-800 mb-2">
-                    <p className="font-semibold text-zinc-800 dark:text-zinc-200">Aktif Rolü Değiştir (Simülasyon)</p>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Sistemi 4 farklı aktörün gözünden deneyimleyin:</p>
-                  </div>
+                {/* Authenticated Account Dropdown */}
+                <div className="relative">
+                  <button
+                    onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                    className="bg-white dark:bg-[#141720] hover:bg-zinc-50 dark:hover:bg-[#1c202d] border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 flex items-center gap-2 text-left transition-colors shadow-2xs"
+                  >
+                    <img
+                      src={currentUser.avatarUrl}
+                      alt={currentUser.username}
+                      className="w-6 h-6 rounded-full object-cover border border-zinc-200 dark:border-zinc-700"
+                    />
+                    <div className="hidden sm:block">
+                      <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                        {currentUser.username}
+                        {getRoleBadge(currentUser.role)}
+                      </div>
+                    </div>
+                    <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                  </button>
 
-                  <div className="space-y-1">
-                    {users.map(u => (
+                  {userDropdownOpen && (
+                    <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#141720] border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl z-50 p-2 text-xs space-y-1.5">
+                      <div className="px-3 py-2 border-b border-zinc-100 dark:border-zinc-800">
+                        <div className="font-semibold text-zinc-900 dark:text-zinc-100">{currentUser.username}</div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          Bakiye: {currentUser.balanceUSDT.toFixed(2)} USDT
+                        </div>
+                      </div>
+
+                      {(currentUser.role === 'seller' || currentUser.role === 'financier') && (
+                        <div className="px-2.5 py-2 text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-lg flex items-center gap-1.5">
+                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
+                          <span>Teminat: {currentUser.collateralUSDT} USDT (Açık: {currentUser.activeExposureUSDT} USDT)</span>
+                        </div>
+                      )}
+
+                      {currentUser.role === 'admin' && (
+                        <button
+                          onClick={() => {
+                            setActiveView('admin_panel');
+                            setUserDropdownOpen(false);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                        >
+                          <Server className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>Yönetim & Sunucu Ayarları</span>
+                        </button>
+                      )}
+
                       <button
-                        key={u.id}
                         onClick={() => {
-                          switchUser(u.id);
+                          logout();
                           setUserDropdownOpen(false);
                         }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-left ${
-                          u.id === currentUser.id ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 hover:text-zinc-900 dark:hover:text-zinc-100'
-                        }`}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <img src={u.avatarUrl} alt={u.username} className="w-6 h-6 rounded-full object-cover border border-zinc-200 dark:border-zinc-700" />
-                          <div>
-                            <div className="font-medium text-xs text-zinc-900 dark:text-zinc-100">{u.username}</div>
-                            <div className="text-[10px] text-zinc-400 dark:text-zinc-500">{u.balanceUSDT.toFixed(0)} USDT</div>
-                          </div>
-                        </div>
-                        {getRoleBadge(u.role)}
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Çıkış Yap</span>
                       </button>
-                    ))}
-                  </div>
-
-                  {/* Collateral warning if seller or financier */}
-                  {(currentUser.role === 'seller' || currentUser.role === 'financier') && (
-                    <div className="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 px-2 py-1 text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-lg flex items-center gap-1.5">
-                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
-                      <span>Güvence Bedeli: {currentUser.collateralUSDT} USDT (Açık: {currentUser.activeExposureUSDT} USDT)</span>
                     </div>
                   )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
           </div>
         </div>
 

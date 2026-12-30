@@ -41,7 +41,7 @@ export const TelegramBotSimulator: React.FC = () => {
   const { currentUser, orders, products, settings, setActiveView, userLocation, setUserLocation, createOrder } = useApp();
 
   const [inputCommand, setInputCommand] = useState('');
-  const [activeTab, setActiveTab] = useState<'simulator' | 'bot_config'>('simulator');
+  const [activeTab, setActiveTab] = useState<'simulator' | 'bot_config'>('bot_config');
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const webhookUrl = 'https://blacknet.ge/api/telegram/webhook';
   const [serverHealth, setServerHealth] = useState<{
@@ -389,31 +389,31 @@ Yakınınızdaki hazır (Dead Drop) ve canlı (Live Drop) zulaları görüntüle
             <Send className="w-7 h-7" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-zinc-900 tracking-tight flex items-center gap-2">
-              Bütünleşik Telegram Bot Simülatörü
+            <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight flex items-center gap-2">
+              Telegram Bot & Webhook Yönetimi
             </h1>
             <p className="text-xs font-mono text-zinc-500">
-              @BlacknetEscrowBot • Telegram WebApp (TMA) ve Bot API Entegrasyonu
+              {settings.telegramBotUsername} • Canlı Sunucu Webhook API
             </p>
           </div>
         </div>
 
         <div className="flex gap-2">
           <button
-            onClick={() => setActiveTab('simulator')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all ${
-              activeTab === 'simulator' ? 'bg-sky-500 text-black' : 'bg-zinc-100 text-zinc-700'
-            }`}
-          >
-            📱 İnteraktif Bot Ekranı
-          </button>
-          <button
             onClick={() => setActiveTab('bot_config')}
             className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all ${
-              activeTab === 'bot_config' ? 'bg-sky-500 text-black' : 'bg-zinc-100 text-zinc-700'
+              activeTab === 'bot_config' ? 'bg-sky-500 text-black' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
             }`}
           >
-            ⚙️ BotFather / Webhook API
+            ⚙️ Canlı Bot & Webhook
+          </button>
+          <button
+            onClick={() => setActiveTab('simulator')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all ${
+              activeTab === 'simulator' ? 'bg-sky-500 text-black' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+            }`}
+          >
+            📱 Mesaj Önizleme
           </button>
         </div>
       </div>

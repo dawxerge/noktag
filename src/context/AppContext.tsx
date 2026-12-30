@@ -52,11 +52,24 @@ interface AppContextType {
   selectedConversationId: string | null;
   activeView: 'marketplace' | 'my_orders' | 'financiers' | 'seller_portal' | 'financier_portal' | 'admin_panel' | 'telegram_bot' | 'architecture_guide' | 'how_it_works' | 'messages' | 'crypto_ledger';
   userLocation: UserGeoLocation | null;
+  authToken: string | null;
+  isAuthenticated: boolean;
+  isServerOnline: boolean;
+  authModalOpen: boolean;
+  authModalMode: 'login' | 'register' | 'setup_admin';
   
   // Actions
   setActiveView: (view: any) => void;
   setUserLocation: (location: UserGeoLocation | null) => void;
   switchUser: (userId: string) => void;
+  openAuthModal: (mode?: 'login' | 'register' | 'setup_admin') => void;
+  closeAuthModal: () => void;
+  login: (identifier: string, password: string) => Promise<{ success: boolean; message: string }>;
+  register: (username: string, email: string, password: string, role: 'customer' | 'seller' | 'financier') => Promise<{ success: boolean; message: string }>;
+  setupAdmin: (password: string) => Promise<{ success: boolean; message: string }>;
+  setAuthSession: (token: string, user: User) => Promise<void>;
+  logout: () => void;
+  refreshServerData: (overrideToken?: string | null) => Promise<void>;
   setSelectedConversationId: (id: string | null) => void;
   sendTelegramPush: (userId: string, message: string) => void;
   markTelegramPushRead: (id: string) => void;
@@ -104,6 +117,49 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'blacknet_app_state_v1';
 
+const GUEST_USER: User = {
+  id: 'guest',
+  username: 'Misafir',
+  role: 'customer',
+  balanceUSDT: 0,
+  collateralUSDT: 0,
+  activeExposureUSDT: 0,
+  reputation: {
+    rating: 5.0,
+    totalTrades: 0,
+    completedTrades: 0,
+    disputeCount: 0,
+    disputeLossCount: 0,
+    trustScore: 100,
+    memberSince: '',
+    isVerified: false,
+  },
+};
+
+function normalizeUser(raw: any): User {
+  return {
+    id: String(raw?.id || 'guest'),
+    username: String(raw?.username || 'Kullanıcı'),
+    telegramHandle: raw?.telegramHandle,
+    role: raw?.role === 'admin' || raw?.role === 'seller' || raw?.role === 'financier' ? raw.role : 'customer',
+    balanceUSDT: Number(raw?.balanceUSDT || 0),
+    collateralUSDT: Number(raw?.collateralUSDT || 0),
+    activeExposureUSDT: Number(raw?.activeExposureUSDT || 0),
+    avatarUrl: raw?.avatarUrl || `https://api.dicebear.com/7.x/shapes/svg?seed=${encodeURIComponent(String(raw?.username || 'user'))}`,
+    isBanned: Boolean(raw?.isBanned),
+    reputation: {
+      rating: Number(raw?.reputation?.rating ?? 5),
+      totalTrades: Number(raw?.reputation?.totalTrades ?? 0),
+      completedTrades: Number(raw?.reputation?.completedTrades ?? 0),
+      disputeCount: Number(raw?.reputation?.disputeCount ?? 0),
+      disputeLossCount: Number(raw?.reputation?.disputeLossCount ?? 0),
+      trustScore: Number(raw?.reputation?.trustScore ?? 100),
+      memberSince: String(raw?.reputation?.memberSince ?? new Date().toISOString().slice(0, 10)),
+      isVerified: Boolean(raw?.reputation?.isVerified ?? false),
+    },
+  };
+}
+
 // Geofencing Distance Calculator (Haversine formula in km)
 const getDistanceFromLatLonInKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
   const R = 6371; // Radius of the earth in km
@@ -142,70 +198,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setThemeState(t);
   };
 
-  const [users, setUsers] = useState<User[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_users`);
-    return saved ? JSON.parse(saved) : INITIAL_USERS;
-  });
+  // Auth token kept strictly in React memory (never persisted in localStorage)
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [isServerOnline, setIsServerOnline] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'setup_admin'>('login');
 
-  const [currentUserId, setCurrentUserId] = useState<string>(() => {
-    return localStorage.getItem(`${STORAGE_KEY}_current_user_id`) || 'user-buyer-1';
-  });
-
-  const [products, setProducts] = useState<Product[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_products`);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.length >= 6 && parsed[0].lat) return parsed;
-      } catch (e) {}
-    }
-    return INITIAL_PRODUCTS;
-  });
+  const [users, setUsers] = useState<User[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string>('guest');
+  const [products, setProducts] = useState<Product[]>([]);
 
   const [userLocation, setUserLocation] = useState<UserGeoLocation | null>(() => {
     const saved = localStorage.getItem(`${STORAGE_KEY}_user_location`);
-    return saved ? JSON.parse(saved) : POPULAR_LOCATIONS[0];
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch {
+        return POPULAR_LOCATIONS[0];
+      }
+    }
+    return POPULAR_LOCATIONS[0];
   });
 
-  const [orders, setOrders] = useState<Order[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_orders`);
-    return saved ? JSON.parse(saved) : INITIAL_ORDERS;
-  });
-
-  const [financiers, setFinanciers] = useState<FinancierOffer[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_financiers`);
-    return saved ? JSON.parse(saved) : INITIAL_FINANCIERS;
-  });
-
-  const [deposits, setDeposits] = useState<FiatDepositRequest[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_deposits`);
-    return saved ? JSON.parse(saved) : INITIAL_DEPOSITS;
-  });
-
-  const [settings, setSettings] = useState<SystemSettings>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_settings`);
-    return saved ? JSON.parse(saved) : INITIAL_SETTINGS;
-  });
-
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_audit`);
-    return saved ? JSON.parse(saved) : INITIAL_AUDIT_LOGS;
-  });
-
-  const [conversations, setConversations] = useState<Conversation[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_conversations`);
-    return saved ? JSON.parse(saved) : INITIAL_CONVERSATIONS;
-  });
-
-  const [messages, setMessages] = useState<ChatMessageItem[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_messages`);
-    return saved ? JSON.parse(saved) : INITIAL_CHAT_MESSAGES;
-  });
-
-  const [cryptoTransactions, setCryptoTransactions] = useState<CryptoTransaction[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_crypto_transactions`);
-    return saved ? JSON.parse(saved) : INITIAL_CRYPTO_TRANSACTIONS;
-  });
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [financiers, setFinanciers] = useState<FinancierOffer[]>([]);
+  const [deposits, setDeposits] = useState<FiatDepositRequest[]>([]);
+  const [settings, setSettings] = useState<SystemSettings>(INITIAL_SETTINGS);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [cryptoTransactions, setCryptoTransactions] = useState<CryptoTransaction[]>([]);
 
   const [telegramNotifications, setTelegramNotifications] = useState<TelegramNotification[]>([]);
 
@@ -224,43 +247,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTelegramNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
   };
 
-  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(() => {
-    return 'conv-order-8831';
-  });
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
 
   const [activeView, setActiveView] = useState<'marketplace' | 'my_orders' | 'financiers' | 'seller_portal' | 'financier_portal' | 'admin_panel' | 'telegram_bot' | 'architecture_guide' | 'how_it_works' | 'messages' | 'crypto_ledger'>('marketplace');
 
-  // Persistence
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_users`, JSON.stringify(users));
-  }, [users]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_products`, JSON.stringify(products));
-  }, [products]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_orders`, JSON.stringify(orders));
-  }, [orders]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_financiers`, JSON.stringify(financiers));
-  }, [financiers]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_deposits`, JSON.stringify(deposits));
-  }, [deposits]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_settings`, JSON.stringify(settings));
-  }, [settings]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_audit`, JSON.stringify(auditLogs));
-  }, [auditLogs]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_conversations`, JSON.stringify(conversations));
-  }, [conversations]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_messages`, JSON.stringify(messages));
-  }, [messages]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_crypto_transactions`, JSON.stringify(cryptoTransactions));
-  }, [cryptoTransactions]);
+  // Persist only UI preferences locally (domain records live on server)
   useEffect(() => {
     if (userLocation) {
       localStorage.setItem(`${STORAGE_KEY}_user_location`, JSON.stringify(userLocation));
@@ -268,11 +259,160 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.removeItem(`${STORAGE_KEY}_user_location`);
     }
   }, [userLocation]);
-  useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_current_user_id`, currentUserId);
-  }, [currentUserId]);
 
-  const currentUser = users.find(u => u.id === currentUserId) || users[0];
+  const refreshServerData = async (overrideToken?: string | null) => {
+    try {
+      const catResp = await fetch('/api/public/catalog');
+      if (catResp.ok) {
+        const cat = await catResp.json();
+        setIsServerOnline(true);
+        if (cat.settings) setSettings(cat.settings);
+        if (Array.isArray(cat.products)) setProducts(cat.products);
+        if (Array.isArray(cat.financiers)) {
+          setFinanciers(
+            cat.financiers.map((f: any) => ({
+              id: f.id,
+              financierId: f.id,
+              financierName: f.username,
+              bankName: 'FAST / IBAN',
+              exchangeRateTRY: 36.2,
+              minAmountTRY: 500,
+              maxAmountTRY: Math.max(500, Math.floor((f.availableCapacityUSDT || 0) * 36.2)),
+              availableLiquidityUSDT: Number(f.availableCapacityUSDT || 0),
+              avgResponseMinutes: 5,
+              rating: Number(f.rating || 5),
+              trustScore: Number(f.trustScore || 100),
+              completedTrades: 0,
+              isOnline: true,
+              ibanMask: 'Doğrulama sonrası paylaşılır',
+            }))
+          );
+        }
+      }
+    } catch {
+      setIsServerOnline(false);
+    }
+
+    const activeTok = overrideToken !== undefined ? overrideToken : authToken;
+    if (activeTok) {
+      try {
+        const wsResp = await fetch('/api/my/workspace', {
+          headers: { Authorization: `Bearer ${activeTok}` },
+        });
+        if (wsResp.ok) {
+          const ws = await wsResp.json();
+          const u = normalizeUser(ws.user);
+          setAuthUser(u);
+          setCurrentUserId(u.id);
+          if (Array.isArray(ws.orders)) setOrders(ws.orders);
+          if (Array.isArray(ws.deposits)) setDeposits(ws.deposits);
+          if (Array.isArray(ws.auditLogs)) setAuditLogs(ws.auditLogs);
+          if (Array.isArray(ws.users) && ws.users.length > 0) {
+            setUsers(ws.users.map(normalizeUser));
+          } else {
+            setUsers([u]);
+          }
+        } else if (wsResp.status === 401) {
+          setAuthToken(null);
+          setAuthUser(null);
+          setCurrentUserId('guest');
+        }
+      } catch {
+        // Keep current in-memory state if transient network glitch occurs
+      }
+    }
+  };
+
+  useEffect(() => {
+    refreshServerData(null);
+  }, []);
+
+  const openAuthModal = (mode: 'login' | 'register' | 'setup_admin' = 'login') => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  };
+
+  const closeAuthModal = () => {
+    setAuthModalOpen(false);
+  };
+
+  const setAuthSession = async (token: string, rawUser: any) => {
+    const u = normalizeUser(rawUser);
+    setAuthToken(token);
+    setAuthUser(u);
+    setCurrentUserId(u.id);
+    setUsers([u]);
+    await refreshServerData(token);
+  };
+
+  const login = async (identifier: string, password: string) => {
+    try {
+      const resp = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, password }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return { success: false, message: data.error || 'Giriş başarısız.' };
+      await setAuthSession(data.token, data.user);
+      const role = data.user?.role;
+      if (role === 'admin') setActiveView('admin_panel');
+      else if (role === 'seller') setActiveView('seller_portal');
+      else if (role === 'financier') setActiveView('financier_portal');
+      return { success: true, message: 'Giriş başarılı.' };
+    } catch {
+      return { success: false, message: 'Sunucuya bağlanılamadı.' };
+    }
+  };
+
+  const register = async (username: string, email: string, password: string, role: 'customer' | 'seller' | 'financier') => {
+    try {
+      const resp = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, email, password, role }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return { success: false, message: data.error || 'Kayıt başarısız.' };
+      await setAuthSession(data.token, data.user);
+      return { success: true, message: 'Hesabınız oluşturuldu.' };
+    } catch {
+      return { success: false, message: 'Sunucuya bağlanılamadı.' };
+    }
+  };
+
+  const setupAdmin = async (password: string) => {
+    try {
+      const resp = await fetch('/api/auth/setup-admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return { success: false, message: data.error || 'Yönetici şifresi tanımlanamadı.' };
+      await setAuthSession(data.token, data.user);
+      return { success: true, message: 'Yönetici hesabı etkinleştirildi.' };
+    } catch {
+      return { success: false, message: 'Sunucuya bağlanılamadı.' };
+    }
+  };
+
+  const logout = () => {
+    setAuthToken(null);
+    setAuthUser(null);
+    setCurrentUserId('guest');
+    setUsers([]);
+    setOrders([]);
+    setDeposits([]);
+    setAuditLogs([]);
+    setConversations([]);
+    setMessages([]);
+    setCryptoTransactions([]);
+    setActiveView('marketplace');
+  };
+
+  const isAuthenticated = Boolean(authToken && authUser);
+  const currentUser = authUser || GUEST_USER;
 
   const logAudit = (action: string, actor: string, details: string, type: AuditLog['type']) => {
     const newLog: AuditLog = {
@@ -286,16 +426,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAuditLogs(prev => [newLog, ...prev]);
   };
 
-  const switchUser = (userId: string) => {
-    const found = users.find(u => u.id === userId);
-    if (found) {
-      setCurrentUserId(userId);
-      // Auto switch view according to role for smooth previewing
-      if (found.role === 'admin') setActiveView('admin_panel');
-      else if (found.role === 'seller') setActiveView('seller_portal');
-      else if (found.role === 'financier') setActiveView('financier_portal');
-      else setActiveView('marketplace');
-    }
+  const switchUser = (_userId: string) => {
+    openAuthModal('login');
   };
 
   // SEND MESSAGE
@@ -550,6 +682,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // CREATE ORDER & LOCK ESCROW
   const createOrder = (productId: string, buyerNotes?: string) => {
+    if (!authToken || !authUser) {
+      openAuthModal('login');
+      return { success: false, message: 'Sipariş vermek için lütfen giriş yapın.' };
+    }
     const product = products.find(p => p.id === productId);
     if (!product) return { success: false, message: 'Ürün bulunamadı.' };
 
@@ -559,6 +695,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         message: `Yetersiz bakiye. Gereken: ${product.priceUSDT} USDT, Mevcut: ${currentUser.balanceUSDT.toFixed(2)} USDT. Lütfen Finansçı ile IBAN üzerinden veya kripto cüzdanınızdan yükleme yapın.` 
       };
     }
+
+    // Sync real escrow order creation on the backend server
+    void fetch('/api/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({ productId, buyerNotes }),
+    })
+      .then((r) => (r.ok ? refreshServerData(authToken) : null))
+      .catch(() => {});
 
     const seller = users.find(u => u.id === product.sellerId);
     if (!seller) return { success: false, message: 'Satıcı bulunamadı.' };
@@ -1350,17 +1498,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetAllData = () => {
-    setUsers(INITIAL_USERS);
-    setProducts(INITIAL_PRODUCTS);
-    setOrders(INITIAL_ORDERS);
-    setFinanciers(INITIAL_FINANCIERS);
-    setDeposits(INITIAL_DEPOSITS);
-    setSettings(INITIAL_SETTINGS);
-    setAuditLogs(INITIAL_AUDIT_LOGS);
-    setConversations(INITIAL_CONVERSATIONS);
-    setMessages(INITIAL_CHAT_MESSAGES);
-    setCryptoTransactions(INITIAL_CRYPTO_TRANSACTIONS);
-    localStorage.clear();
+    void refreshServerData(authToken);
   };
 
   return (
@@ -1381,9 +1519,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         selectedConversationId,
         activeView,
         userLocation,
+        authToken,
+        isAuthenticated,
+        isServerOnline,
+        authModalOpen,
+        authModalMode,
         setActiveView,
         setUserLocation,
         switchUser,
+        openAuthModal,
+        closeAuthModal,
+        login,
+        register,
+        setupAdmin,
+        setAuthSession,
+        logout,
+        refreshServerData,
         setSelectedConversationId,
         sendTelegramPush,
         markTelegramPushRead,

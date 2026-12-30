@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Save,
 } from 'lucide-react';
+import { useApp } from '../context/AppContext';
 
 interface AdminServerSettings {
   platformName: string;
@@ -44,6 +45,7 @@ const SECRET_META: { key: keyof SecretStatusMap; label: string; hint: string }[]
 ];
 
 export const AdminServerConfigTab: React.FC = () => {
+  const { authToken: ctxToken, currentUser: ctxUser, setAuthSession, refreshServerData } = useApp();
   // Token kept strictly in React memory (never persisted in localStorage)
   const [token, setToken] = useState<string | null>(null);
   const [adminUser, setAdminUser] = useState<{ username: string; email: string; role: string } | null>(null);
@@ -80,6 +82,14 @@ export const AdminServerConfigTab: React.FC = () => {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (ctxToken && ctxUser.role === 'admin' && !token) {
+      setToken(ctxToken);
+      setAdminUser({ username: ctxUser.username, email: 'admin@blacknet.ge', role: ctxUser.role });
+      void loadSettings(ctxToken);
+    }
+  }, [ctxToken, ctxUser.role]);
 
   const loadSettings = async (activeToken: string) => {
     setNotice(null);
@@ -128,6 +138,7 @@ export const AdminServerConfigTab: React.FC = () => {
         setAdminUser(data.user);
         setPassword('');
         setAuthStatus((prev) => (prev ? { ...prev, adminClaimed: true } : prev));
+        await setAuthSession(data.token, data.user);
         await loadSettings(data.token);
       }
     } catch {
@@ -156,6 +167,7 @@ export const AdminServerConfigTab: React.FC = () => {
         setNotice({ ok: false, text: data.error || 'Kaydedilemedi.' });
       } else {
         setForm({ ...data.settings, emergencyMaintenance: Boolean(data.settings.emergencyMaintenance) });
+        await refreshServerData(token);
         setNotice({ ok: true, text: 'Ayarlar sunucu veritabanına kalıcı olarak kaydedildi.' });
       }
     } catch {

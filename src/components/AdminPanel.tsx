@@ -31,7 +31,7 @@ export const AdminPanel: React.FC = () => {
     toggleUserBan 
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'disputes' | 'settings' | 'server_setup' | 'risk_watchdog' | 'audit_logs'>('disputes');
+  const [activeTab, setActiveTab] = useState<'disputes' | 'settings' | 'server_setup' | 'risk_watchdog' | 'audit_logs'>('server_setup');
 
   // Dispute resolution modal state
   const [selectedDisputeOrder, setSelectedDisputeOrder] = useState<any | null>(null);
@@ -154,15 +154,15 @@ export const AdminPanel: React.FC = () => {
         </button>
 
         <button
-          onClick={() => setActiveTab('settings')}
+          onClick={() => setActiveTab('server_setup')}
           className={`px-4 py-2.5 rounded-t-lg font-semibold flex items-center gap-1.5 transition-colors ${
-            activeTab === 'settings'
-              ? 'bg-white dark:bg-[#141720] text-emerald-700 dark:text-emerald-400 border-t-2 border-emerald-500 border-x border-zinc-200 dark:border-zinc-800'
+            activeTab === 'server_setup'
+              ? 'bg-white dark:bg-[#141720] text-cyan-700 dark:text-cyan-400 border-t-2 border-cyan-500 border-x border-zinc-200 dark:border-zinc-800'
               : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
           }`}
         >
-          <Sliders className="w-4 h-4 text-emerald-500" />
-          Yüzdeler & Parametreler
+          <Server className="w-4 h-4 text-cyan-500" />
+          Sunucu & Ayarlar
         </button>
 
         <button
@@ -187,18 +187,6 @@ export const AdminPanel: React.FC = () => {
         >
           <Activity className="w-4 h-4 text-purple-500" />
           Denetim İzi (Audit Log)
-        </button>
-
-        <button
-          onClick={() => setActiveTab('server_setup')}
-          className={`px-4 py-2.5 rounded-t-lg font-semibold flex items-center gap-1.5 transition-colors ${
-            activeTab === 'server_setup'
-              ? 'bg-white dark:bg-[#141720] text-cyan-700 dark:text-cyan-400 border-t-2 border-cyan-500 border-x border-zinc-200 dark:border-zinc-800'
-              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
-          }`}
-        >
-          <Server className="w-4 h-4 text-cyan-500" />
-          Sunucu & Ayarlar
         </button>
       </div>
 
