@@ -17,6 +17,7 @@ RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server.ts ./server.ts
+COPY --from=builder /app/server-pg.ts ./server-pg.ts
 
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node

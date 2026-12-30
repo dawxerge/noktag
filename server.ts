@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { initPostgres, isPgActive, queueSyncToPostgres } from './server-pg.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -502,6 +503,7 @@ function saveDb(state: DbState): void {
   }
   fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 });
   fs.renameSync(tmpFile, DB_FILE);
+  queueSyncToPostgres(state);
 }
 
 let db: DbState = loadDb();
@@ -642,7 +644,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
     ok: true,
     domain: DOMAIN,
     appUrl: APP_URL,
-    persistence: 'server_file_atomic',
+    persistence: isPgActive() ? 'postgresql' : 'server_file_atomic',
     telegramConfigured: Boolean(TELEGRAM_BOT_TOKEN),
     telegramWebhookSecretConfigured: Boolean(TELEGRAM_WEBHOOK_SECRET),
     encryptionConfigured: ENCRYPTION_CONFIGURED,
@@ -1459,6 +1461,7 @@ app.get('/api/admin/backup', requireAdmin, (_req: AuthedRequest, res: Response) 
 const isProduction = process.env.NODE_ENV === 'production';
 
 async function startServer() {
+  db = await initPostgres(db);
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

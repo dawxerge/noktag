@@ -1,15 +1,39 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: blacknet-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=blacknet
+      - POSTGRES_DB=blacknet
+      - POSTGRES_PASSWORD=${PG_PASSWORD}
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blacknet -d blacknet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   blacknet:
     build: .
     container_name: blacknet-ge
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     env_file:
       - .env
     environment:
       - NODE_ENV=production
       - PORT=3000
+      - PG_HOST=postgres
+      - PG_PORT=5432
+      - PG_USER=blacknet
+      - PG_DATABASE=blacknet
+      - PG_PASSWORD=${PG_PASSWORD}
     ports:
-      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+      - "127.0.0.1:${HOST_PORT:-3005}:3000"
     volumes:
       - ./data:/app/data
     healthcheck:
