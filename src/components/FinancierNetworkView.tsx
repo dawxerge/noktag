@@ -101,9 +101,21 @@ export const FinancierNetworkView: React.FC = () => {
       )}
 
       {/* Finansçı Cards Grid */}
+      {financiers.length === 0 ? (
+        <div className="bg-white dark:bg-[#141720] border border-zinc-200 dark:border-zinc-800 rounded-xl p-10 text-center space-y-2">
+          <Building2 className="w-8 h-8 text-purple-500 mx-auto" />
+          <div className="font-bold text-zinc-900 dark:text-zinc-100">Şu anda çevrimiçi finansçı bulunmuyor</div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Teminatlı finansçı hesapları aktif olduğunda burada otomatik olarak listelenir.
+          </p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {financiers.map(fin => {
-          const usedExposurePercent = Math.round((fin.activeExposureUSDT / fin.collateralUSDT) * 100);
+          const collateral = Number(fin.collateralUSDT || 0);
+          const exposure = Number(fin.activeExposureUSDT || 0);
+          const usedExposurePercent = collateral > 0 ? Math.round((exposure / collateral) * 100) : 0;
+          const banks = Array.isArray(fin.supportedBanks) ? fin.supportedBanks : [];
 
           return (
             <div
@@ -140,24 +152,24 @@ export const FinancierNetworkView: React.FC = () => {
 
                 {/* Rates and Collateral capacity */}
                 <div className="grid grid-cols-2 gap-2 my-3 text-xs font-mono">
-                  <div className="bg-white p-2.5 rounded-lg border border-zinc-200">
-                    <div className="text-zinc-500 text-[10px]">Komisyon Oranı</div>
-                    <div className="text-white font-bold text-sm">%{fin.commissionRatePercent}</div>
+                  <div className="bg-zinc-50 dark:bg-[#1a1e2a] p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700">
+                    <div className="text-zinc-500 dark:text-zinc-400 text-[10px]">Komisyon Oranı</div>
+                    <div className="text-zinc-900 dark:text-zinc-100 font-bold text-sm">%{fin.commissionRatePercent}</div>
                   </div>
-                  <div className="bg-white p-2.5 rounded-lg border border-zinc-200">
-                    <div className="text-zinc-500 text-[10px]">Kur (USDT/TRY)</div>
-                    <div className="text-white font-bold text-sm">{fin.exchangeRateTRYPerUSDT} ₺</div>
+                  <div className="bg-zinc-50 dark:bg-[#1a1e2a] p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700">
+                    <div className="text-zinc-500 dark:text-zinc-400 text-[10px]">Kur (USDT/TRY)</div>
+                    <div className="text-zinc-900 dark:text-zinc-100 font-bold text-sm">{fin.exchangeRateTRYPerUSDT} ₺</div>
                   </div>
                 </div>
 
                 {/* Collateral & Exposure Capacity Bar (Critical Requirement) */}
-                <div className="bg-zinc-50 p-3 rounded-lg border border-zinc-200 space-y-1.5">
+                <div className="bg-zinc-50 dark:bg-[#1a1e2a] p-3 rounded-lg border border-zinc-200 dark:border-zinc-700 space-y-1.5">
                   <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="text-zinc-500 flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    <span className="text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
                       Kilitli Güvence Teminatı:
                     </span>
-                    <span className="text-emerald-400 font-bold">{fin.collateralUSDT.toFixed(0)} USDT</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">{collateral.toFixed(0)} USDT</span>
                   </div>
 
                   <div className="w-full h-2 bg-zinc-100 rounded-full overflow-hidden">
@@ -179,8 +191,8 @@ export const FinancierNetworkView: React.FC = () => {
                 <div className="mt-3 text-xs">
                   <span className="text-[11px] font-mono text-zinc-500">Desteklenen Bankalar:</span>
                   <div className="flex flex-wrap gap-1.5 mt-1">
-                    {fin.supportedBanks.map(bank => (
-                      <span key={bank} className="bg-zinc-100 border border-zinc-200 text-zinc-700 px-2 py-0.5 rounded text-[10px] font-mono">
+                    {banks.map(bank => (
+                      <span key={bank} className="bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-2 py-0.5 rounded text-[10px] font-mono">
                         {bank}
                       </span>
                     ))}
@@ -193,7 +205,7 @@ export const FinancierNetworkView: React.FC = () => {
                 <button
                   onClick={() => {
                     setSelectedFinancier(fin);
-                    setSelectedBank(fin.supportedBanks[0]);
+                    setSelectedBank(banks[0] || 'FAST / Havale');
                     setAmountTRY(2000);
                   }}
                   className="w-full py-2.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs font-mono flex items-center justify-center gap-2 shadow-lg shadow-purple-600/20 transition-all"
@@ -206,6 +218,7 @@ export const FinancierNetworkView: React.FC = () => {
           );
         })}
       </div>
+      )}
 
       {/* DEPOSIT FORM MODAL */}
       {selectedFinancier && !activeDepositId && (

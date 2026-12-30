@@ -270,22 +270,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (Array.isArray(cat.products)) setProducts(cat.products);
         if (Array.isArray(cat.financiers)) {
           setFinanciers(
-            cat.financiers.map((f: any) => ({
-              id: f.id,
-              financierId: f.id,
-              financierName: f.username,
-              bankName: 'FAST / IBAN',
-              exchangeRateTRY: 36.2,
-              minAmountTRY: 500,
-              maxAmountTRY: Math.max(500, Math.floor((f.availableCapacityUSDT || 0) * 36.2)),
-              availableLiquidityUSDT: Number(f.availableCapacityUSDT || 0),
-              avgResponseMinutes: 5,
-              rating: Number(f.rating || 5),
-              trustScore: Number(f.trustScore || 100),
-              completedTrades: 0,
-              isOnline: true,
-              ibanMask: 'Doğrulama sonrası paylaşılır',
-            }))
+            cat.financiers.map((f: any) => {
+              const collateral = Number(f.collateralUSDT ?? f.availableCapacityUSDT ?? 0);
+              const exposure = Number(f.activeExposureUSDT ?? 0);
+              const available = Number(f.availableCapacityUSDT ?? Math.max(0, collateral - exposure));
+              const rate = Number(f.exchangeRateTRYPerUSDT ?? 38.5);
+              return {
+                id: String(f.id),
+                financierId: String(f.id),
+                financierName: String(f.username || 'Finansçı'),
+                financierRating: Number(f.rating ?? 5),
+                financierTrustScore: Number(f.trustScore ?? 100),
+                collateralUSDT: collateral,
+                activeExposureUSDT: exposure,
+                availableCapacityUSDT: available,
+                commissionRatePercent: Number(f.commissionRatePercent ?? 4.0),
+                supportedBanks: Array.isArray(f.supportedBanks) && f.supportedBanks.length > 0
+                  ? f.supportedBanks
+                  : ['FAST / Havale', 'Ziraat Bankası', 'Enpara / QNB', 'Garanti BBVA'],
+                minAmountTRY: Number(f.minAmountTRY ?? 500),
+                maxAmountTRY: Number(f.maxAmountTRY ?? Math.max(500, Math.floor(available * rate))),
+                exchangeRateTRYPerUSDT: rate,
+                isOnline: true,
+                averageSpeedMinutes: Number(f.averageSpeedMinutes ?? 5),
+              };
+            })
           );
         }
       }
