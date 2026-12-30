@@ -1,4 +1,4 @@
-// Geolocation and Distance Calculation Utilities for noktag.com
+// Geolocation and Distance Calculation Utilities for blacknet.ge
 import { Product } from '../types';
 
 export interface UserGeoLocation {

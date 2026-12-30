@@ -15,8 +15,10 @@ import {
   FileText,
   Activity,
   Send,
-  Eye
+  Eye,
+  Server
 } from 'lucide-react';
+import { AdminServerConfigTab } from './AdminServerConfigTab';
 
 export const AdminPanel: React.FC = () => {
   const { 
@@ -29,7 +31,7 @@ export const AdminPanel: React.FC = () => {
     toggleUserBan 
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'disputes' | 'settings' | 'risk_watchdog' | 'audit_logs'>('disputes');
+  const [activeTab, setActiveTab] = useState<'disputes' | 'settings' | 'server_setup' | 'risk_watchdog' | 'audit_logs'>('disputes');
 
   // Dispute resolution modal state
   const [selectedDisputeOrder, setSelectedDisputeOrder] = useState<any | null>(null);
@@ -89,7 +91,7 @@ export const AdminPanel: React.FC = () => {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight flex items-center gap-2">
-              noktag.com Yönetim & Hakem Masası
+              blacknet.ge Yönetim & Hakem Masası
             </h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Uyuşmazlık Çözümü (Dispute Arbitration), Yüzdeler, Güvence Bedeli Denetimi
@@ -133,7 +135,7 @@ export const AdminPanel: React.FC = () => {
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex border-b border-zinc-200 dark:border-zinc-800 text-xs gap-1">
+      <div className="flex flex-wrap border-b border-zinc-200 dark:border-zinc-800 text-xs gap-1">
         <button
           onClick={() => setActiveTab('disputes')}
           className={`px-4 py-2.5 rounded-t-lg font-semibold flex items-center gap-1.5 transition-colors ${
@@ -185,6 +187,18 @@ export const AdminPanel: React.FC = () => {
         >
           <Activity className="w-4 h-4 text-purple-500" />
           Denetim İzi (Audit Log)
+        </button>
+
+        <button
+          onClick={() => setActiveTab('server_setup')}
+          className={`px-4 py-2.5 rounded-t-lg font-semibold flex items-center gap-1.5 transition-colors ${
+            activeTab === 'server_setup'
+              ? 'bg-white dark:bg-[#141720] text-cyan-700 dark:text-cyan-400 border-t-2 border-cyan-500 border-x border-zinc-200 dark:border-zinc-800'
+              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+          }`}
+        >
+          <Server className="w-4 h-4 text-cyan-500" />
+          Sunucu & Ayarlar
         </button>
       </div>
 
@@ -388,6 +402,9 @@ export const AdminPanel: React.FC = () => {
           </form>
         </div>
       )}
+
+      {/* TAB 2.5: SUNUCU & AYARLAR (CANLI BACKEND) */}
+      {activeTab === 'server_setup' && <AdminServerConfigTab />}
 
       {/* TAB 3: TEMİNAT & RISK TAKİBİ */}
       {activeTab === 'risk_watchdog' && (

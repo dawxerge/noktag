@@ -42,7 +42,7 @@ export const HowItWorksView: React.FC = () => {
   const roleInfo = {
     customer: {
       badge: 'MÜŞTERİ / ALICI PROTOKOLÜ',
-      title: 'Müşteri Olarak noktag.com Nasıl Kullanılır?',
+      title: 'Müşteri Olarak blacknet.ge Nasıl Kullanılır?',
       color: 'emerald',
       borderColor: 'border-emerald-500/40',
       bgColor: 'bg-emerald-950/20',
@@ -89,7 +89,7 @@ export const HowItWorksView: React.FC = () => {
     customer: [
       {
         q: 'Param sistemde nasıl güvende tutuluyor?',
-        a: 'Sipariş verdiğiniz an ödediğiniz tutar doğrudan satıcıya gitmez. noktag.com Akıllı Escrow (Emanet) havuzunda kilitlenir. Zula koordinatlarını alıp ürünü fiziksel olarak bulup elinize alana kadar paranız güvendedir. Siz "Teslim Aldım & Onayla" butonuna basmadan veya 24 saatlik yasal süre dolmadan satıcı parayı çekemez.'
+        a: 'Sipariş verdiğiniz an ödediğiniz tutar doğrudan satıcıya gitmez. blacknet.ge Akıllı Escrow (Emanet) havuzunda kilitlenir. Zula koordinatlarını alıp ürünü fiziksel olarak bulup elinize alana kadar paranız güvendedir. Siz "Teslim Aldım & Onayla" butonuna basmadan veya 24 saatlik yasal süre dolmadan satıcı parayı çekemez.'
       },
       {
         q: 'Dead Drop (Hazır Zula) ile Live Drop (Canlı Zula) arasındaki fark nedir?',
@@ -107,7 +107,7 @@ export const HowItWorksView: React.FC = () => {
     seller: [
       {
         q: 'Güvence Bedeli (Teminat) kuralı nedir ve neden zorunludur?',
-        a: 'noktag.com üzerinde hiçbir satıcı, yatırdığı güvence bedelinden (collateral) daha fazla tutarda açıkta sipariş tutamaz (Açık Siparişler ≤ Teminat). Bu kural, satıcıların para toplayıp kaçmasını (Exit-Scam) engeller. Örneğin 1,000 USDT teminatınız varsa, toplam 1,000 USDT\'lik sipariş alabilirsiniz. Alıcılar teslim aldıkça teminat kapasiteniz anında yeniden açılır.'
+        a: 'blacknet.ge üzerinde hiçbir satıcı, yatırdığı güvence bedelinden (collateral) daha fazla tutarda açıkta sipariş tutamaz (Açık Siparişler ≤ Teminat). Bu kural, satıcıların para toplayıp kaçmasını (Exit-Scam) engeller. Örneğin 1,000 USDT teminatınız varsa, toplam 1,000 USDT\'lik sipariş alabilirsiniz. Alıcılar teslim aldıkça teminat kapasiteniz anında yeniden açılır.'
       },
       {
         q: 'Canlı Zula (Live Drop) hazırlarken süre aşılırsa ne olur?',
@@ -115,7 +115,7 @@ export const HowItWorksView: React.FC = () => {
       },
       {
         q: 'Zula fotoğraflarını yüklerken nelere dikkat etmeliyim?',
-        a: 'noktag.com sunucuları fotoğrafların EXIF verilerini (cihaz modeli, GPS izi, çekim tarihi) otomatik olarak temizler. Yine de satıcı olarak çevrede plaka, güvenlik kamerası veya sokak sakinlerinin görünmediği, yalnızca alıcının zula kutusunu bulmasını sağlayacak net ve gizli açılı çekimler yapmalısınız.'
+        a: 'blacknet.ge sunucuları fotoğrafların EXIF verilerini (cihaz modeli, GPS izi, çekim tarihi) otomatik olarak temizler. Yine de satıcı olarak çevrede plaka, güvenlik kamerası veya sokak sakinlerinin görünmediği, yalnızca alıcının zula kutusunu bulmasını sağlayacak net ve gizli açılı çekimler yapmalısınız.'
       },
       {
         q: 'Kazandığım para ne zaman hesabıma geçer?',
@@ -133,7 +133,7 @@ export const HowItWorksView: React.FC = () => {
       },
       {
         q: 'Banka hesabımın MASAK veya banka tarafından bloke olmasını nasıl önlerim?',
-        a: '1) Alıcılara asla banka açıklamasına "kripto", "noktag", "usdt" gibi kelimeler yazdırmayın. Sistem her işleme benzersiz bir kod (örn. NK-4912) verir, yalnızca bu kod yazılmalıdır. 2) Günde tek bir IBAN üzerinden çok sayıda işlem yapmak yerine sistemdeki IBAN rotasyonunu kullanın.'
+        a: '1) Alıcılara asla banka açıklamasına "kripto", "blacknet", "usdt" gibi kelimeler yazdırmayın. Sistem her işleme benzersiz bir kod (örn. NK-4912) verir, yalnızca bu kod yazılmalıdır. 2) Günde tek bir IBAN üzerinden çok sayıda işlem yapmak yerine sistemdeki IBAN rotasyonunu kullanın.'
       }
     ],
     admin: [
@@ -164,7 +164,7 @@ export const HowItWorksView: React.FC = () => {
         <div className="relative z-10 space-y-4 max-w-3xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-zinc-200 text-xs font-mono text-emerald-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>NOKTAG.COM PROTOKOL REHBERİ & AKADEMİ</span>
+            <span>BLACKNET.GE PROTOKOL REHBERİ & AKADEMİ</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-extrabold text-zinc-900 tracking-tight leading-tight">
@@ -175,7 +175,7 @@ export const HowItWorksView: React.FC = () => {
           </h1>
 
           <p className="text-sm sm:text-base text-zinc-700 leading-relaxed font-sans">
-            noktag.com, alıcı ve satıcının birbirini tanımasına gerek kalmadan, kripto emanet ve fiziksel zula 
+            blacknet.ge, alıcı ve satıcının birbirini tanımasına gerek kalmadan, kripto emanet ve fiziksel zula 
             teknolojisiyle güvenli alışveriş yapmasını sağlayan merkeziyetsiz mantıkla çalışan bir platformdur.
           </p>
 
@@ -207,7 +207,7 @@ export const HowItWorksView: React.FC = () => {
           <div>
             <h2 className="text-xl font-bold text-zinc-900 tracking-tight flex items-center gap-2">
               <Compass className="w-5 h-5 text-emerald-400" />
-              1. noktag.com 4 Adımlı Akıllı Döngüsü
+              1. blacknet.ge 4 Adımlı Akıllı Döngüsü
             </h2>
             <p className="text-xs text-zinc-500 font-mono">
               Paranızın ve ürününüzün adım adım sistemdeki güvenli yolculuğu:

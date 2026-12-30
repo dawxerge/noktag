@@ -203,7 +203,7 @@ export const CryptoLedgerView: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
-                  noktag Kripto Defteri & Blokzincir Takip Masası
+                  blacknet Kripto Defteri & Blokzincir Takip Masası
                 </h1>
                 <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-semibold">
                   ON-CHAIN ESCROW V2
@@ -517,7 +517,7 @@ export const CryptoLedgerView: React.FC = () => {
                 <span>Doğrudan Kripto Cüzdanından Bakiye Yatır (Deposit)</span>
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                noktag Akıllı Escrow Cüzdan Havuzuna aktarılan USDT miktarı ağ onayı ile birlikte anında bakiyenize yansır.
+                blacknet Akıllı Escrow Cüzdan Havuzuna aktarılan USDT miktarı ağ onayı ile birlikte anında bakiyenize yansır.
               </p>
             </div>
 
@@ -597,7 +597,7 @@ export const CryptoLedgerView: React.FC = () => {
                   <span>Platform Emanet Havuz Adresi ({depositNetwork})</span>
                   <button
                     type="button"
-                    onClick={() => handleCopy('TFz1noktag99EscrowWalletSecureTRC20', 'dep-addr')}
+                    onClick={() => handleCopy('TFz1blacknet99EscrowWalletSecureTRC20', 'dep-addr')}
                     className="text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 font-medium"
                   >
                     <Copy className="w-3 h-3" />
@@ -606,7 +606,7 @@ export const CryptoLedgerView: React.FC = () => {
                 </div>
                 <div className="text-xs font-mono text-zinc-800 dark:text-zinc-200 break-all bg-white dark:bg-[#141720] p-2 rounded-lg border border-zinc-200 dark:border-zinc-700">
                   {depositNetwork === 'TRC-20' 
-                    ? 'TFz1noktag99EscrowWalletSecureTRC20'
+                    ? 'TFz1blacknet99EscrowWalletSecureTRC20'
                     : '0x71C2b8449D4F28D5bA95d3F6335D2034988fB7c1'}
                 </div>
               </div>
@@ -669,7 +669,7 @@ export const CryptoLedgerView: React.FC = () => {
               <span>Dış Kripto Cüzdanına Çekim Yap (Withdrawal)</span>
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-              noktag cüzdanınızdaki USDT bakiyenizi kendi harici borsa veya donanım cüzdanınıza aktarın.
+              blacknet cüzdanınızdaki USDT bakiyenizi kendi harici borsa veya donanım cüzdanınıza aktarın.
             </p>
           </div>
 

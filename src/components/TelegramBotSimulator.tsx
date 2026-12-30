@@ -43,14 +43,31 @@ export const TelegramBotSimulator: React.FC = () => {
   const [inputCommand, setInputCommand] = useState('');
   const [activeTab, setActiveTab] = useState<'simulator' | 'bot_config'>('simulator');
   const [showLocationPicker, setShowLocationPicker] = useState(false);
-  const [botToken, setBotToken] = useState('7819234819:AAFi_noktag_escrow_secret_key');
-  const [webhookUrl, setWebhookUrl] = useState('https://api.noktag.com/webhook/telegram');
+  const webhookUrl = 'https://blacknet.ge/api/telegram/webhook';
+  const [serverHealth, setServerHealth] = useState<{
+    ok: boolean;
+    telegramConfigured: boolean;
+    telegramWebhookSecretConfigured: boolean;
+    encryptionConfigured: boolean;
+  } | null>(null);
+  const [configNotice, setConfigNotice] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    fetch('/api/health')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.ok) setServerHealth(data);
+      })
+      .catch(() => {
+        setServerHealth(null);
+      });
+  }, [activeTab]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'm-1',
       sender: 'bot',
-      text: `🛡️ *noktag.com Resmi Escrow & Drop Botu*
+      text: `🛡️ *blacknet.ge Resmi Escrow & Drop Botu*
 
 Hoş geldiniz *${currentUser.username}*!
 
@@ -106,7 +123,7 @@ Lütfen bir işlem seçin:`,
         botResponse = {
           id: 'bot-' + Date.now(),
           sender: 'bot',
-          text: `🎯 *noktag.com Çevresel Zula Radarı*
+          text: `🎯 *blacknet.ge Çevresel Zula Radarı*
 
 Mevcut Referans Konum: *${userLocation ? userLocation.name : 'Henüz Belirlenmedi'}*
 
@@ -273,7 +290,7 @@ Yakınınızdaki hazır (Dead Drop) ve canlı (Live Drop) zulaları görüntüle
         botResponse = {
           id: 'bot-' + Date.now(),
           sender: 'bot',
-          text: `👋 *noktag.com Escrow Menüsü:*\n\nBakiye: \`${currentUser.balanceUSDT} USDT\`\nGüven Skoru: \`%${currentUser.reputation.trustScore}\`\n\nNeyi incelemek istersiniz?`,
+          text: `👋 *blacknet.ge Escrow Menüsü:*\n\nBakiye: \`${currentUser.balanceUSDT} USDT\`\nGüven Skoru: \`%${currentUser.reputation.trustScore}\`\n\nNeyi incelemek istersiniz?`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           inlineButtons: [
             { text: '📍 Bana Yakın Ne Var? (Radar)', action: '/yakinimda' },
@@ -301,7 +318,7 @@ Yakınınızdaki hazır (Dead Drop) ve canlı (Live Drop) zulaları görüntüle
         botResponse = {
           id: 'bot-' + Date.now(),
           sender: 'bot',
-          text: `💳 *Cüzdan Durumu:*\n\nKullanıcı: \`${currentUser.username}\`\nMevcut Bakiye: \`${currentUser.balanceUSDT} USDT\`\n\nKripto adresiniz (TRC20):\n\`TFz1noktag99EscrowWalletSecureTRC20\`\n\nKriptonuz yoksa Finansçı masası ile FAST/IBAN üzerinden de yükleyebilirsiniz:`,
+          text: `💳 *Cüzdan Durumu:*\n\nKullanıcı: \`${currentUser.username}\`\nMevcut Bakiye: \`${currentUser.balanceUSDT} USDT\`\n\nKripto adresiniz (TRC20):\n\`TFz1blacknet99EscrowWalletSecureTRC20\`\n\nKriptonuz yoksa Finansçı masası ile FAST/IBAN üzerinden de yükleyebilirsiniz:`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           inlineButtons: [
             { text: '🏦 IBAN ile Yükle (Finansçı)', action: '/finans' },
@@ -376,7 +393,7 @@ Yakınınızdaki hazır (Dead Drop) ve canlı (Live Drop) zulaları görüntüle
               Bütünleşik Telegram Bot Simülatörü
             </h1>
             <p className="text-xs font-mono text-zinc-500">
-              @NoktagEscrowBot • Telegram WebApp (TMA) ve Bot API Entegrasyonu
+              @BlacknetEscrowBot • Telegram WebApp (TMA) ve Bot API Entegrasyonu
             </p>
           </div>
         </div>
@@ -414,10 +431,10 @@ Yakınınızdaki hazır (Dead Drop) ve canlı (Live Drop) zulaları görüntüle
                   </div>
                   <div>
                     <div className="text-sm font-bold text-white flex items-center gap-1.5">
-                      noktag Escrow Bot
+                      blacknet Escrow Bot
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                     </div>
-                    <div className="text-[11px] text-zinc-700 font-mono">bot • @NoktagEscrowBot</div>
+                    <div className="text-[11px] text-zinc-700 font-mono">bot • @BlacknetEscrowBot</div>
                   </div>
                 </div>
 
@@ -598,7 +615,7 @@ Yakınınızdaki hazır (Dead Drop) ve canlı (Live Drop) zulaları görüntüle
                 Telegram Entegrasyonunun Gücü
               </div>
               <p className="text-xs text-zinc-700 leading-relaxed">
-                noktag.com botu, müşteriler ve satıcılar için <strong>7/24 anlık push bildirimi</strong> sağlar:
+                blacknet.ge botu, müşteriler ve satıcılar için <strong>7/24 anlık push bildirimi</strong> sağlar:
               </p>
 
               <div className="space-y-2 text-xs font-mono">
@@ -650,62 +667,79 @@ Yakınınızdaki hazır (Dead Drop) ve canlı (Live Drop) zulaları görüntüle
         </div>
       ) : (
         /* BOT CONFIGURATION / API VIEW */
-        <div className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-5 max-w-3xl">
+        <div className="bg-white dark:bg-[#141720] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-5 max-w-3xl text-zinc-900 dark:text-zinc-100">
           <div>
-            <h2 className="text-lg font-bold text-zinc-900">Telegram Bot API & Webhook Ayarları</h2>
-            <p className="text-xs text-zinc-500 font-mono mt-0.5">
-              noktag.com backend sunucusunun Telegram sunucuları ile haberleştiği webhook konfigürasyonu.
+            <h2 className="text-lg font-bold">Telegram Bot API & Webhook Durumu</h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
+              Gizli bot anahtarı güvenlik nedeniyle arayüzde tutulmaz; yalnızca sunucudaki <code className="text-emerald-500">.env</code> dosyasından okunur.
             </p>
           </div>
 
           <div className="space-y-4 text-xs font-mono">
-            <div className="space-y-1">
-              <label className="text-zinc-700">BotFather Token (Production Secret):</label>
-              <input
-                type="text"
-                value={botToken}
-                onChange={(e) => setBotToken(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-lg text-emerald-400 font-mono"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-zinc-700">Webhook Endpoint URL:</label>
-              <input
-                type="text"
-                value={webhookUrl}
-                onChange={(e) => setWebhookUrl(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-lg text-white font-mono"
-              />
-            </div>
-
-            <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-2">
-              <div className="text-zinc-500 font-bold flex items-center gap-1.5">
-                <Terminal className="w-4 h-4 text-zinc-700" />
-                Örnek Webhook İstek Payload'u (Telegram Update):
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                <div className="text-[10px] text-zinc-400">TELEGRAM_BOT_TOKEN (.env)</div>
+                <div className={`mt-1 font-bold ${serverHealth?.telegramConfigured ? 'text-emerald-500' : 'text-amber-500'}`}>
+                  {serverHealth?.telegramConfigured ? 'Sunucuda Yapılandırıldı' : 'Tanımlanmamış (Bekliyor)'}
+                </div>
               </div>
-              <pre className="text-[11px] text-zinc-700 bg-black/50 p-3 rounded-lg overflow-x-auto">
-{`{
-  "update_id": 98124501,
-  "message": {
-    "message_id": 412,
-    "from": { "id": 1829103, "username": "${currentUser.username}" },
-    "chat": { "id": 1829103, "type": "private" },
-    "text": "/siparisler"
-  }
-}`}
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                <div className="text-[10px] text-zinc-400">TELEGRAM_WEBHOOK_SECRET</div>
+                <div className={`mt-1 font-bold ${serverHealth?.telegramWebhookSecretConfigured ? 'text-emerald-500' : 'text-amber-500'}`}>
+                  {serverHealth?.telegramWebhookSecretConfigured ? 'Doğrulama Aktif' : 'İsteğe Bağlı (Önerilir)'}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-zinc-600 dark:text-zinc-300">Canlı Webhook Endpoint URL:</label>
+              <div className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-emerald-600 dark:text-emerald-400 font-mono select-all">
+                {webhookUrl}
+              </div>
+            </div>
+
+            <div className="p-3 bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">
+              <div className="text-zinc-600 dark:text-zinc-300 font-bold flex items-center gap-1.5">
+                <Terminal className="w-4 h-4 text-emerald-500" />
+                Sunucuda Webhook Kayıt Komutu (curl):
+              </div>
+              <pre className="text-[11px] text-emerald-300 bg-zinc-950 p-3 rounded-lg overflow-x-auto">
+{`curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \\
+  -H "Content-Type: application/json" \\
+  -d '{"url":"${webhookUrl}","secret_token":"<TELEGRAM_WEBHOOK_SECRET>"}'`}
               </pre>
             </div>
 
+            {configNotice && (
+              <div className="text-[11px] text-sky-600 dark:text-sky-400 font-medium">{configNotice}</div>
+            )}
+
             <div className="flex items-center justify-between pt-2">
-              <span className="text-emerald-400 flex items-center gap-1">
-                <CheckCheck className="w-4 h-4" /> Webhook Durumu: 200 OK (Bağlantı Aktif)
+              <span className={`flex items-center gap-1 ${serverHealth?.ok ? 'text-emerald-500' : 'text-amber-500'}`}>
+                <CheckCheck className="w-4 h-4" />
+                {serverHealth?.ok ? 'Backend API: Çevrimiçi' : 'Backend API: Kontrol Edilemedi'}
               </span>
               <button
-                onClick={() => alert('Webhook konfigürasyonu güncellendi.')}
-                className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-black font-bold rounded-lg"
+                onClick={() => {
+                  fetch('/api/health')
+                    .then((r) => (r.ok ? r.json() : null))
+                    .then((data) => {
+                      if (data && data.ok) {
+                        setServerHealth(data);
+                        setConfigNotice(
+                          data.telegramConfigured
+                            ? 'Sunucu bağlantısı doğrulandı: Telegram Bot API aktif.'
+                            : 'Sunucu çevrimiçi. Canlı bildirim için .env dosyasına TELEGRAM_BOT_TOKEN ekleyin.'
+                        );
+                      } else {
+                        setConfigNotice('Sunucu sağlık kontrolüne yanıt vermedi.');
+                      }
+                    })
+                    .catch(() => setConfigNotice('Sunucuya bağlanılamadı.'));
+                }}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg transition-colors"
               >
-                Konfigürasyonu Kaydet
+                Durumu Yenile
               </button>
             </div>
           </div>

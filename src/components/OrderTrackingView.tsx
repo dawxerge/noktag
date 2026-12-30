@@ -117,7 +117,7 @@ export const OrderTrackingView: React.FC = () => {
             Emanet & Zula Sipariş Takibi
           </h1>
           <p className="text-sm text-zinc-500 font-mono mt-0.5">
-            noktag.com Kripto Escrow Kontratları ve Canlı/Ölü Zula Bilgileri
+            blacknet.ge Kripto Escrow Kontratları ve Canlı/Ölü Zula Bilgileri
           </p>
         </div>
 
@@ -570,7 +570,7 @@ export const OrderTrackingView: React.FC = () => {
             </div>
 
             <p className="text-xs text-zinc-700">
-              İtiraz açtığınızda satıcının ödemesi dondurulur ve dosya noktag.com Hakem Heyetine aktarılır.
+              İtiraz açtığınızda satıcının ödemesi dondurulur ve dosya blacknet.ge Hakem Heyetine aktarılır.
             </p>
 
             <div className="space-y-1">

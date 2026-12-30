@@ -102,7 +102,7 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'noktag_app_state_v1';
+const STORAGE_KEY = 'blacknet_app_state_v1';
 
 // Geofencing Distance Calculator (Haversine formula in km)
 const getDistanceFromLatLonInKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -369,7 +369,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: 'msg-' + Date.now(),
       conversationId: newConvId,
       senderId: 'system',
-      senderName: 'noktag Escrow Engine',
+      senderName: 'blacknet Escrow Engine',
       senderRole: 'admin',
       text: `🔒 AKILLI EMANET AKTİF: #${order.id} siparişi için ${order.productPriceUSDT} USDT kilitli escrow altında tutulmaktadır.`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -419,7 +419,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: 'msg-' + Date.now(),
       conversationId: newConvId,
       senderId: 'system',
-      senderName: 'noktag Finans Masası',
+      senderName: 'blacknet Finans Masası',
       senderRole: 'admin',
       text: `🏦 FAST TALEBİ: ${dep.amountTRY} TRY ödeme bekleniyor. Referans: ${dep.referenceCode}`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -452,7 +452,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       network,
       type: 'deposit',
       fromAddress,
-      toAddress: network === 'TRC-20' ? 'TFz1noktag99EscrowWalletSecureTRC20' : '0xPlatform_BSC_Liquidity_HotPool',
+      toAddress: network === 'TRC-20' ? 'TFz1blacknet99EscrowWalletSecureTRC20' : '0xPlatform_BSC_Liquidity_HotPool',
       amountUSDT,
       feeUSDT: network === 'TRC-20' ? 1.0 : network === 'BEP-20' ? 0.2 : 4.5,
       confirmations: network === 'TRC-20' ? 19 : 15,
@@ -514,7 +514,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       txHash,
       network,
       type: 'withdrawal',
-      fromAddress: network === 'TRC-20' ? 'TFz1noktag99EscrowWalletSecureTRC20' : '0xPlatform_BSC_Liquidity_HotPool',
+      fromAddress: network === 'TRC-20' ? 'TFz1blacknet99EscrowWalletSecureTRC20' : '0xPlatform_BSC_Liquidity_HotPool',
       toAddress: toAddress.trim(),
       amountUSDT: netWithdrawal,
       feeUSDT: fee,
@@ -629,7 +629,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       txHash,
       network: 'TRC-20',
       type: 'escrow_lock',
-      fromAddress: 'TFz1noktag99EscrowWalletSecureTRC20',
+      fromAddress: 'TFz1blacknet99EscrowWalletSecureTRC20',
       toAddress: 'TEscrow_SmartPool_Locked_TRC20',
       amountUSDT: product.priceUSDT,
       feeUSDT: 0.8,
@@ -667,7 +667,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: 'msg-' + Date.now(),
       conversationId: convId,
       senderId: 'system',
-      senderName: 'noktag Escrow Engine',
+      senderName: 'blacknet Escrow Engine',
       senderRole: 'admin',
       text: `🔒 AKILLI EMANET KİLİTLENDİ: #${newOrder.id} siparişi için ${newOrder.productPriceUSDT} USDT kilitlendi. ${isDeadDrop ? 'Dead Drop koordinatları açıldı.' : 'Satıcı canlı zula hazırlığına başladı.'}`,
       timestamp: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -758,7 +758,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     sendTelegramPush(
       order.buyerId, 
-      `🔔 [NOKTAG BOT]: 📦 ZULA HAZIR! Sipariş #${order.id.slice(0,6)} için satıcı zulayı yerleştirdi. Koordinatları almak için sisteme giriş yapın.`
+      `🔔 [BLACKNET BOT]: 📦 ZULA HAZIR! Sipariş #${order.id.slice(0,6)} için satıcı zulayı yerleştirdi. Koordinatları almak için sisteme giriş yapın.`
     );
 
     return { success: true, message: 'Canlı zula koordinatları sisteme yüklendi ve alıcının ekranına şifreli olarak iletildi.' };
@@ -874,7 +874,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: 'msg-' + Date.now(),
         conversationId: conv.id,
         senderId: 'system',
-        senderName: 'noktag Escrow Engine',
+        senderName: 'blacknet Escrow Engine',
         senderRole: 'admin',
         text: `✅ TESLİMAT VE ONAY TAMAMLANDI: Alıcı teslimatı onayladı (${rating} yıldız). ${order.sellerNetUSDT} USDT satıcıya, ${order.platformFeeUSDT} USDT platform kasasına aktarıldı.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -944,7 +944,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         senderId: currentUser.id,
         senderName: currentUser.username,
         senderRole: currentUser.role,
-        text: `⚠️ ANLAŞMAZLIK (DISPUTE) BAŞLATILDI: "${reason}". Tarafsız noktag Hakem Heyeti odaya bağlandı. Kanıtlar incelenene kadar emanet kilitlidir.`,
+        text: `⚠️ ANLAŞMAZLIK (DISPUTE) BAŞLATILDI: "${reason}". Tarafsız blacknet Hakem Heyeti odaya bağlandı. Kanıtlar incelenene kadar emanet kilitlidir.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         isSystemEvent: true,
         systemEventType: 'dispute_opened',
@@ -960,7 +960,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             escrowStatus: 'disputed',
             participants: hasAdmin ? c.participants : [
               ...c.participants, 
-              { userId: 'usr-admin-1', username: 'noktag_hakem', role: 'admin' }
+              { userId: 'usr-admin-1', username: 'blacknet_hakem', role: 'admin' }
             ]
           };
         }
@@ -1023,7 +1023,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     logAudit(
       'Anlaşmazlık Çözüldü',
-      'Yönetim Hakemi (noktag Admin)',
+      'Yönetim Hakemi (blacknet Admin)',
       `${order.id} karara bağlandı. Sonuç: ${winner.toUpperCase()}. Alıcı İade: ${buyerAmount} USDT, Satıcı: ${sellerAmount} USDT. Gerekçe: ${notes}`,
       'dispute'
     );
@@ -1230,7 +1230,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     sendTelegramPush(
       deposit.buyerId,
-      `🔔 [NOKTAG BOT]: 💰 BAKİYE YÜKLENDİ! Finansçı FAST işleminizi onayladı. ${deposit.amountUSDT} USDT hesabınıza aktarıldı.`
+      `🔔 [BLACKNET BOT]: 💰 BAKİYE YÜKLENDİ! Finansçı FAST işleminizi onayladı. ${deposit.amountUSDT} USDT hesabınıza aktarıldı.`
     );
 
     logAudit(

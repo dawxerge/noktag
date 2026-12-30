@@ -97,7 +97,7 @@ export const MarketplaceView: React.FC = () => {
         <div className="absolute inset-0 z-0">
           <img
             src="/src/assets/images/hero_marketplace_banner_1790755964410.jpg"
-            alt="Noktag Stealth Escrow Marketplace"
+            alt="Blacknet Stealth Escrow Marketplace"
             className="w-full h-full object-cover object-center filter brightness-90 group-hover:scale-105 transition-transform duration-700"
             referrerPolicy="no-referrer"
           />
@@ -117,7 +117,7 @@ export const MarketplaceView: React.FC = () => {
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                 </span>
-                <span className="tracking-wide uppercase font-mono text-[11px]">NOKTAG ESCROW PROTOCOL v2.4 • ONLINE</span>
+                <span className="tracking-wide uppercase font-mono text-[11px]">BLACKNET ESCROW PROTOCOL v2.4 • ONLINE</span>
               </div>
 
               {/* Headline */}
@@ -571,7 +571,7 @@ export const MarketplaceView: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-bold text-zinc-900 text-base">Escrow Güvenceli Satın Alım</h3>
-                  <p className="text-xs text-zinc-500">noktag.com Akıllı Emanet Protokolü</p>
+                  <p className="text-xs text-zinc-500">blacknet.ge Akıllı Emanet Protokolü</p>
                 </div>
               </div>
               <button

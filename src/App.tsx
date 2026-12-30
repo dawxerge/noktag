@@ -91,7 +91,7 @@ const MainContent: React.FC = () => {
         <div className="max-w-7xl mx-auto space-y-6">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">noktag.com</span>
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">blacknet.ge</span>
               <span className="text-zinc-300 dark:text-zinc-700">•</span>
               <span>P2P Canlı & Hazır Zula (Live/Dead Drop) Escrow Protokolü</span>
             </div>
@@ -135,7 +135,7 @@ const MainContent: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row items-center justify-between text-zinc-400 dark:text-zinc-500 text-[11px] gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
             <div>
-              © {new Date().getFullYear()} noktag.com. Tüm hakları saklıdır. Zero-Knowledge Escrow & P2P Drop Network.
+              © {new Date().getFullYear()} blacknet.ge. Tüm hakları saklıdır. Zero-Knowledge Escrow & P2P Drop Network.
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <button onClick={() => setActiveView('how_it_works')} className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 font-medium transition-colors">

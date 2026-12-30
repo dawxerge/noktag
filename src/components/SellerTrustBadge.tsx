@@ -260,7 +260,7 @@ export const SellerTrustBadge: React.FC<SellerTrustBadgeProps> = ({
           <div className="mt-3 pt-2.5 border-t border-zinc-100 dark:border-zinc-800 flex items-start gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight">
             <Info className="w-3.5 h-3.5 text-zinc-400 flex-shrink-0 mt-0.5" />
             <span>
-              Bu satıcının tüm satışları <strong className="text-zinc-700 dark:text-zinc-200">noktag Emanet Havuzu</strong> güvencesindedir. Teslimatı onaylamadan satıcıya bakiye serbest bırakılmaz.
+              Bu satıcının tüm satışları <strong className="text-zinc-700 dark:text-zinc-200">blacknet Emanet Havuzu</strong> güvencesindedir. Teslimatı onaylamadan satıcıya bakiye serbest bırakılmaz.
             </span>
           </div>
 

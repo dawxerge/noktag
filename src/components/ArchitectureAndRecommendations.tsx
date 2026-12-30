@@ -22,10 +22,10 @@ export const ArchitectureAndRecommendations: React.FC = () => {
       <div className="border-b border-zinc-200 pb-6 space-y-2">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono">
           <ShieldCheck className="w-4 h-4" />
-          <span>noktag.com Mühendislik & İş Modeli Mimarisi</span>
+          <span>blacknet.ge Mühendislik & İş Modeli Mimarisi</span>
         </div>
         <h1 className="text-3xl font-extrabold text-zinc-900 tracking-tight">
-          noktag.com Sistem Mimarisi, Güvenlik Protokolleri ve Stratejik Öneriler
+          blacknet.ge Sistem Mimarisi, Güvenlik Protokolleri ve Stratejik Öneriler
         </h1>
         <p className="text-sm text-zinc-500 font-mono">
           Escrow Emanet Havuzları • Canlı/Ölü Zula Gizliliği • Finansçı IBAN-to-Crypto Ağı • Teminat Matematiği
@@ -39,7 +39,7 @@ export const ArchitectureAndRecommendations: React.FC = () => {
           <h2>1. Uçtan Uca Sistem Mimarisi ve Veri Akışı</h2>
         </div>
         <p className="text-sm text-zinc-700 leading-relaxed">
-          noktag.com, 4 ana aktör (Alıcı Müşteri, Zula Satıcısı, IBAN Finansçısı, Sistem Yöneticisi/Hakem) arasında 
+          blacknet.ge, 4 ana aktör (Alıcı Müşteri, Zula Satıcısı, IBAN Finansçısı, Sistem Yöneticisi/Hakem) arasında 
           sıfır-güven (zero-trust) prensibiyle çalışan bir emanet pazaryeridir.
         </p>
 
@@ -82,7 +82,7 @@ export const ArchitectureAndRecommendations: React.FC = () => {
         </div>
         <p className="text-sm text-zinc-700 leading-relaxed">
           Klasik pazaryerlerinde satıcılar ilk birkaç ay dürüst davranıp yüksek itibar topladıktan sonra 
-          yüksek hacimli sipariş alıp kaçarlar (Exit Scam). noktag.com bunu <strong>Katı Teminat Eşitliği</strong> ile matematiksel olarak imkansız kılar.
+          yüksek hacimli sipariş alıp kaçarlar (Exit Scam). blacknet.ge bunu <strong>Katı Teminat Eşitliği</strong> ile matematiksel olarak imkansız kılar.
         </p>
 
         <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-200 text-xs font-mono space-y-2">
@@ -145,21 +145,21 @@ export const ArchitectureAndRecommendations: React.FC = () => {
         </div>
         <p className="text-sm text-zinc-700 leading-relaxed">
           Türkiye'de ve globalde P2P banka transferi yapan kişilerin en büyük riski "Banka Blokesi", "Şüpheli İşlem Bildirimi (MASAK)" veya 
-          ters ibraz (chargeback) dolandırıcılığıdır. noktag.com finansçılarını korumak için şu kuralları tavsiye ediyoruz:
+          ters ibraz (chargeback) dolandırıcılığıdır. blacknet.ge finansçılarını korumak için şu kuralları tavsiye ediyoruz:
         </p>
 
         <div className="space-y-2 text-xs font-mono">
           <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-1">
             <div className="text-white font-bold">1. Rastgele Üretilen Referans Kodu Zorunluluğu:</div>
             <p className="text-zinc-500 text-[11px]">
-              Alıcı banka açıklamasına asla "noktag", "kripto", "usdt" gibi kelimeler yazamaz. Sistem her işleme benzersiz bir kod (örneğin <code>NK-9923</code>) atar. Açıklama sadece bu kod olmalıdır.
+              Alıcı banka açıklamasına asla "blacknet", "kripto", "usdt" gibi kelimeler yazamaz. Sistem her işleme benzersiz bir kod (örneğin <code>NK-9923</code>) atar. Açıklama sadece bu kod olmalıdır.
             </p>
           </div>
 
           <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-1">
             <div className="text-white font-bold">2. İsim & Kimlik Eşleşmesi (Fraud Önleme):</div>
             <p className="text-zinc-500 text-[11px]">
-              Üçüncü şahıs hesaplarından yapılan transferler yasaklanmalıdır. Parayı gönderen banka hesabı sahibi ile noktag.com kullanıcısının adı uyuşmalıdır.
+              Üçüncü şahıs hesaplarından yapılan transferler yasaklanmalıdır. Parayı gönderen banka hesabı sahibi ile blacknet.ge kullanıcısının adı uyuşmalıdır.
             </p>
           </div>
 

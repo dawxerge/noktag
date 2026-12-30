@@ -12,8 +12,10 @@ import {
   Send,
   FileText,
   Sun,
-  Moon
+  Moon,
+  Server
 } from 'lucide-react';
+import { ServerStatusModal } from './ServerStatusModal';
 
 export const Navbar: React.FC = () => {
   const { 
@@ -32,6 +34,7 @@ export const Navbar: React.FC = () => {
   } = useApp();
 
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [serverModalOpen, setServerModalOpen] = useState(false);
 
   // Active counts
   const userConversationsCount = conversations.filter(
@@ -72,7 +75,7 @@ export const Navbar: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-600 dark:bg-emerald-500"></span>
-            <span className="font-medium text-zinc-700 dark:text-zinc-200">noktag.com Escrow Ağı: AKTİF</span>
+            <span className="font-medium text-zinc-700 dark:text-zinc-200">blacknet.ge Escrow Ağı: AKTİF</span>
           </div>
           <span className="text-zinc-300 dark:text-zinc-700">|</span>
           <span className="text-zinc-500 dark:text-zinc-400 hidden sm:inline">Kripto Teminat & P2P Güvence Protokolü v2.4</span>
@@ -81,6 +84,14 @@ export const Navbar: React.FC = () => {
           <span>Komisyon: <strong className="text-zinc-800 dark:text-zinc-200 font-semibold">%{settings.platformFeePercent}</strong></span>
           <span className="text-zinc-300 dark:text-zinc-700">|</span>
           <span>Oto-Onay: <strong className="text-zinc-800 dark:text-zinc-200 font-semibold">{settings.autoConfirmHours}s</strong></span>
+          <button
+            onClick={() => setServerModalOpen(true)}
+            className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-300 font-semibold flex items-center gap-1 ml-1 transition-colors"
+            title="Canlı Sunucu ve Ubuntu Kurulum Merkezi"
+          >
+            <Server className="w-3 h-3" />
+            <span>Canlı Sunucu</span>
+          </button>
           <button 
             onClick={() => resetAllData()} 
             title="Verileri sıfırla" 
@@ -103,7 +114,7 @@ export const Navbar: React.FC = () => {
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-lg font-black tracking-tight text-zinc-900 dark:text-zinc-100">
-                  noktag<span className="text-emerald-500">.com</span>
+                  blacknet<span className="text-emerald-500">.ge</span>
                 </span>
                 <span className="text-[10px] uppercase font-mono font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                   ESCROW
@@ -428,6 +439,7 @@ export const Navbar: React.FC = () => {
           </button>
         </div>
       </div>
+      <ServerStatusModal isOpen={serverModalOpen} onClose={() => setServerModalOpen(false)} />
     </header>
   );
 };

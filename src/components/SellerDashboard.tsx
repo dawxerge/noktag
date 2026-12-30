@@ -438,7 +438,7 @@ export const SellerDashboard: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-bold text-zinc-900 text-base">Yeni Zula / Ürün İlanı Oluştur</h3>
-                  <p className="text-xs font-mono text-zinc-500">noktag.com Pazar Yeri</p>
+                  <p className="text-xs font-mono text-zinc-500">blacknet.ge Pazar Yeri</p>
                 </div>
               </div>
               <button
